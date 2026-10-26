@@ -139,3 +139,26 @@ test('legs: старі записи Л/П на цих тренажерах — �
   assert.deepEqual(both.points.map((p) => p.y), [120]);
   assert.equal(res.series.length, 3);
 });
+
+// --- кросовер: графік за типом вправи (spec «Правки, п'ята черга» P4) -------------------------
+import { exerciseWeightMode } from '../src/core/model.js';
+
+const CROSSOVER = {
+  id: 'eq-crossover', name: 'Кросовер', group: 'chest', weightMode: 'single', step: 5,
+  exercises: [
+    { id: 'eq-crossover-a', name: 'Зведення рук у кросовері', weightMode: 'perHand' },
+    { id: 'eq-crossover-c', name: 'Тяга каната до обличчя', weightMode: 'single' },
+  ],
+  adjustments: [],
+};
+
+test('кросовер: зведення — дві серії Л і П, тяга каната — одна вага; хват і смайлик точок не додають', () => {
+  const fly = chartSeries(exerciseWeightMode(CROSSOVER, 'eq-crossover-a'), [
+    session('2026-10-20', [{ reps: 12, left: 10, right: 15, adj: { handle: 'd-handle' }, feel: 3 }, { reps: 10, left: 15, right: 15 }]),
+  ]);
+  assert.deepEqual(fly.series.map((s) => [s.key, s.points.map((p) => p.y)]), [['left', [10, 15]], ['right', [15, 15]]]);
+  const rope = chartSeries(exerciseWeightMode(CROSSOVER, 'eq-crossover-c'), [
+    session('2026-10-20', [{ reps: 10, weight: 40, adj: { handle: 'rope' }, feel: 4 }]),
+  ]);
+  assert.deepEqual(rope.series.map((s) => [s.key, s.points.map((p) => [p.y, p.label])]), [['weight', [[40, '×10']]]]);
+});

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HANDLES, HANDLE_ADJUSTMENT, CATALOG_VERSION, seedEquipment, menuEquipment, isOffMenu,
+  HANDLES, HANDLE_ADJUSTMENT, CATALOG_VERSION, seedEquipment, menuEquipment, isOffMenu, matchesSearch,
 } from '../src/core/catalog.js';
-import { GROUPS, WEIGHT_MODES } from '../src/core/model.js';
+import { GROUPS, WEIGHT_MODES, weightStep, exerciseWeightMode } from '../src/core/model.js';
 
 // Очікування — з gym/equipment.md, gym/adjustments.md і spec.md «Правки» П1–П9 (не з коду під тестом).
 const SITE = {
@@ -61,8 +61,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з п\'ять�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar']);
 });
 
-test('CATALOG_VERSION — 4, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 4);
+test('CATALOG_VERSION — 5, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 5);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -222,8 +222,9 @@ test('регулювання за списком П3/П6: №2, 25, 26, 12, 14, 
 
 test('решта тренажерів — без регулювань', () => {
   const withAdj = [2, 3, 7, 10, 12, 14, 21, 22, 25, 26];
+  const other = ['eq-bar', 'eq-crossover', 'eq-bb-bench', 'eq-bb-incline', 'eq-bb-deadlift'];
   for (const eq of seedEquipment()) {
-    if (withAdj.includes(eq.siteNo) || eq.id === 'eq-bar') continue;
+    if (withAdj.includes(eq.siteNo) || other.includes(eq.id)) continue;
     assert.deepEqual(eq.adjustments, [], eq.id);
   }
 });
@@ -297,4 +298,90 @@ test('прибраний з каталогу: окрема позначка, «�
   assert.equal(isOffMenu({ id: 'eq-01', group: 'chest', hidden: true }), true);
   const r = menuEquipment([{ ...retired, hidden: false }], []);
   assert.deepEqual(r.map((x) => [x.equipment.id, x.muted]), [['eq-16', false]]);
+});
+
+// --- п'ята черга: «Штанга» і «Кросовер» (spec «Правки, п'ята черга» P3, P4; id — interfaces.md) ----
+
+// [slug, назва] — порядок і назви з spec P3.
+const BARBELL = [
+  ['bench', 'Жим штанги лежачи'], ['incline', 'Жим штанги на похилій лаві'], ['deadlift', 'Станова тяга'],
+  ['romanian', 'Румунська тяга'], ['squat', 'Присідання зі штангою'], ['row', 'Тяга штанги в нахилі'],
+  ['ohp', 'Жим штанги стоячи'], ['curl', 'Біцепс зі штангою'], ['skull', 'Французький жим лежачи'],
+  ['hip-thrust', 'Ягідний міст зі штангою'],
+];
+
+test('«Штанга» — 10 окремих пунктів, одна вага з кроком 2,5 кг, id і схеми за interfaces', () => {
+  const bb = seedEquipment().filter((e) => e.group === 'barbell');
+  assert.deepEqual(bb.map((e) => [e.id, e.name, e.schemeId]),
+    BARBELL.map(([slug, name]) => [`eq-bb-${slug}`, name, `bb-${slug}`]));
+  for (const e of bb) {
+    assert.equal(e.weightMode, 'single', e.id);
+    assert.equal(e.step, 2.5, e.id);
+    assert.equal(weightStep(e), 2.5, e.id);
+    assert.deepEqual(e.exercises, [{ id: `${e.id}-a`, name: e.name }], e.id);
+    assert.equal(e.siteNo, null);
+    assert.equal(e.hidden, undefined);
+  }
+});
+
+test('«Штанга»: хват на жимах лежачи і на похилій, стійка на становій, решта — без регулювань', () => {
+  const m = seed();
+  const grip = [['narrow', 'Вузький'], ['normal', 'Звичайний'], ['wide', 'Широкий']];
+  for (const id of ['eq-bb-bench', 'eq-bb-incline']) {
+    assert.equal(m[id].adjustments.length, 1, id);
+    const a = m[id].adjustments[0];
+    assert.deepEqual([a.id, a.label, a.kind], ['grip', 'Хват', 'options'], id);
+    assert.deepEqual(a.options.map((o) => [o.id, o.label]), grip, id);
+  }
+  const stance = m['eq-bb-deadlift'].adjustments;
+  assert.equal(stance.length, 1);
+  assert.deepEqual([stance[0].id, stance[0].label, stance[0].kind], ['stance', 'Стійка', 'options']);
+  assert.deepEqual(stance[0].options.map((o) => [o.id, o.label]), [['classic', 'Класична'], ['sumo', 'Сумо']]);
+  for (const [slug] of BARBELL.filter(([s]) => !['bench', 'incline', 'deadlift'].includes(s))) {
+    assert.deepEqual(m[`eq-bb-${slug}`].adjustments, [], slug);
+  }
+});
+
+test('«Кросовер» — у «Груди», 6 вправ з власним типом ваги, крок 5 кг, висота блока ⚠ і ручка', () => {
+  const eq = seed()['eq-crossover'];
+  assert.ok(eq);
+  assert.equal(eq.name, 'Кросовер');
+  assert.equal(eq.group, 'chest');
+  assert.equal(eq.schemeId, 'crossover');
+  assert.equal(eq.step, 5);
+  assert.equal(weightStep(eq), 5);
+  assert.deepEqual(eq.exercises.map((x) => [x.id, x.name, exerciseWeightMode(eq, x.id)]), [
+    ['eq-crossover-a', 'Зведення рук у кросовері', 'perHand'],
+    ['eq-crossover-b', 'Зведення рук знизу вгору', 'perHand'],
+    ['eq-crossover-c', 'Тяга каната до обличчя', 'single'],
+    ['eq-crossover-d', 'Розгинання на трицепс', 'single'],
+    ['eq-crossover-e', 'Згинання на біцепс', 'single'],
+    ['eq-crossover-f', 'Тяга одною рукою', 'perHand'],
+  ]);
+  assert.deepEqual(eq.adjustments[0], { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true });
+  assert.equal(eq.adjustments.length, 2);
+  assert.deepEqual({ ...eq.adjustments[1], options: [...eq.adjustments[1].options] },
+    { ...HANDLE_ADJUSTMENT, options: [...HANDLE_ADJUSTMENT.options] }, 'ручки — той самий набір, що на блокових тягах');
+});
+
+test('меню: «Штанга» одразу після «Гантелі», у порядку каталогу; «Кросовер» — у «Груди»', () => {
+  const r = menuEquipment(seedEquipment(), []).map((x) => x.equipment);
+  const groups = [...new Set(r.map((e) => e.group))];
+  assert.equal(groups[groups.indexOf('dumbbells') + 1], 'barbell');
+  assert.deepEqual(r.filter((e) => e.group === 'barbell').map((e) => e.name), BARBELL.map(([, n]) => n));
+  assert.ok(r.filter((e) => e.group === 'chest').some((e) => e.id === 'eq-crossover'));
+});
+
+test('пошук: «штанг» знаходить усі 10 пунктів «Штанги» (і станову), «крос» — кросовер', () => {
+  const all = seedEquipment();
+  const find = (q) => all.filter((e) => matchesSearch(e, q)).map((e) => e.id);
+  const bb = BARBELL.map(([slug]) => `eq-bb-${slug}`);
+  for (const id of bb) assert.ok(find('штанг').includes(id), id);
+  assert.ok(find('Штанг').includes('eq-bb-deadlift'), 'регістр не важить');
+  assert.deepEqual(find('крос'), ['eq-crossover']);
+  assert.ok(find('станов').includes('eq-bb-deadlift'));
+  assert.ok(find('Гантелі').includes('eq-db-curl'), 'за назвою групи — як раніше');
+  assert.ok(find('  метелик ').includes('eq-03'));
+  assert.equal(find('').length, all.length, 'порожній запит — усе');
+  assert.deepEqual(find('ракета'), []);
 });

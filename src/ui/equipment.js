@@ -4,8 +4,8 @@
 // renderEquipment(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
 
 import { h, mount, sheet, toast, confirmDialog } from './dom.js';
-import { GROUPS, WEIGHT_MODES } from '../core/model.js';
-import { isOffMenu } from '../core/catalog.js';
+import { GROUPS, WEIGHT_MODES, exerciseWeightMode } from '../core/model.js';
+import { isOffMenu, matchesSearch } from '../core/catalog.js';
 import {
   renameEquipment, setHidden, addEquipment, addExercise, renameExercise, removeExercise,
   addAdjustment, renameAdjustment, renameOption, addOption, setPositionCount, removeAdjustment, parseOptions,
@@ -145,12 +145,14 @@ function openEditor(store, initial, onDone) {
 
   function draw() {
     const exercises = live(eq.exercises);
+    // Кросовер: у вправ свій тип ваги — показуємо його біля кожної вправи.
+    const ownModes = exercises.some((x) => x.weightMode && x.weightMode !== eq.weightMode);
     mount(body,
       h('section', { class: 'eq-section' },
         h('h3', null, 'Назва'),
         inlineEdit({ value: eq.name, label: 'Назва тренажера', onSave: (v) => commit((e) => renameEquipment(e, v)) }),
         h('p', { class: 'eq-sub' }, siteText(eq)),
-        h('p', { class: 'eq-sub' }, `${GROUPS[eq.group] || ''} · ${WEIGHT_MODES[eq.weightMode] || ''}`),
+        h('p', { class: 'eq-sub' }, `${GROUPS[eq.group] || ''} · ${ownModes ? 'тип ваги — свій у кожної вправи' : WEIGHT_MODES[eq.weightMode] || ''}`),
         h('button', {
           class: 'btn', type: 'button',
           onclick: () => commit((e) => setHidden(e, !isOffMenu(e)), isOffMenu(eq) ? 'Тренажер знову в меню' : 'Тренажер сховано з меню'),
@@ -159,6 +161,7 @@ function openEditor(store, initial, onDone) {
         h('h3', null, 'Вправи'),
         exercises.map((x) => h('div', { class: 'eq-item' },
           inlineEdit({ value: x.name, label: 'Назва вправи', onSave: (v) => commit((e) => renameExercise(e, x.id, v)) }),
+          ownModes ? h('p', { class: 'eq-sub' }, WEIGHT_MODES[exerciseWeightMode(eq, x.id)] || '') : null,
           exercises.length > 1 ? h('button', {
             class: 'btn btn-small btn-link-danger', type: 'button',
             onclick: async () => {
@@ -244,7 +247,7 @@ export async function renderEquipment(container, ctx) {
   const drawList = () => {
     const q = search.value.trim().toLowerCase();
     const shown = q
-      ? all.filter((e) => `${e.name} ${e.siteName || ''}`.toLowerCase().includes(q))
+      ? all.filter((e) => matchesSearch(e, q))
       : all;
     if (!shown.length) {
       mount(listBox, h('p', { class: 'muted' }, 'Нічого не знайдено.'));

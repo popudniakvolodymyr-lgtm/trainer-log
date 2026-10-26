@@ -46,6 +46,27 @@ test('dayEntries: «тренажер · вправа» і підходи у фо
   assert.equal(e[1].text, 'Жим ногами лежачи — 10 × 120 кг; 8 × 60 кг · ліва нога');
 });
 
+test('dayEntries: рядок підходу з ручкою і смайликом, вага — за типом вправи (кросовер)', () => {
+  const cross = {
+    id: 'eq-crossover', name: 'Кросовер', weightMode: 'single',
+    exercises: [
+      { id: 'eq-crossover-a', name: 'Зведення рук у кросовері', weightMode: 'perHand' },
+      { id: 'eq-crossover-c', name: 'Тяга каната до обличчя', weightMode: 'single' },
+    ],
+    adjustments: [
+      { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true },
+      { id: 'handle', label: 'Ручка', kind: 'options', options: [{ id: 'rope', label: 'Канат' }, { id: 'd-handle', label: 'Одинарна D-ручка' }] },
+    ],
+  };
+  const e = dayEntries([
+    S('x', '2026-10-20', 'eq-crossover-c', 'eq-crossover', [{ reps: 10, weight: 40, adj: { handle: 'rope' }, feel: 4 }], 1),
+    S('y', '2026-10-20', 'eq-crossover-a', 'eq-crossover', [{ reps: 12, left: 10, right: 15, adj: { handle: 'd-handle' } }, { reps: 12, left: 10, right: 10, feel: 2 }], 2),
+  ], [cross]);
+  assert.deepEqual(e[0].sets, ['10 × 40 кг · Канат · 😣']);
+  assert.equal(e[1].title, 'Кросовер · Зведення рук у кросовері');
+  assert.deepEqual(e[1].sets, ['12 × Л 10 / П 15 кг · Одинарна D-ручка', '12 × Л 10 / П 10 кг · 🙂']);
+});
+
 test('dayEntries: невідомий тренажер не ламає список', () => {
   const e = dayEntries([S('x', '2026-10-18', 'zz-a', 'zz', [{ reps: 3, weight: 1 }], 1)], EQUIPMENT);
   assert.equal(e.length, 1);

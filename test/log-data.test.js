@@ -74,6 +74,67 @@ test('validLogDate: справжня дата не пізніше сьогодн
   assert.equal(validLogDate(null, '2026-10-18'), null);
 });
 
+// --- вибір ручки / хвату в підході (spec «Правки, п'ята черга» P1) ---------------------------------
+import { initialChoices, saveChoices } from '../src/ui/log-data.js';
+
+const LOW_ROW = {
+  id: 'eq-26', name: 'Тяга горизонтального блоку',
+  adjustments: [
+    { id: 'seat', label: 'Висота сидіння', kind: 'positions', count: 5 },
+    { id: 'handle', label: 'Ручка', kind: 'options', options: [{ id: 'v-bar', label: 'V-подібна' }, { id: 'rope', label: 'Канат' }] },
+    { id: 'grip', label: 'Хват', kind: 'options', options: [{ id: 'wide', label: 'Широкий' }, { id: 'narrow', label: 'Вузький' }] },
+    { id: 'old', label: 'Прибране', kind: 'options', deleted: true, options: [{ id: 'a', label: 'А' }] },
+  ],
+};
+
+test('initialChoices: спершу поточне налаштування клієнта, інакше — з останнього підходу, інакше нічого', () => {
+  assert.deepEqual(initialChoices(LOW_ROW, { handle: 'rope', seat: 3 }, { reps: 1, weight: 5, adj: { handle: 'v-bar', grip: 'narrow' } }),
+    { handle: 'rope', grip: 'narrow' }, 'налаштування перемагає підхід; позиції (сидіння) — не вибір');
+  assert.deepEqual(initialChoices(LOW_ROW, {}, { reps: 1, weight: 5, adj: { grip: 'wide' } }), { grip: 'wide' });
+  assert.deepEqual(initialChoices(LOW_ROW, {}, { reps: 1, weight: 5 }), {});
+  assert.deepEqual(initialChoices(LOW_ROW, {}, null), {});
+  assert.deepEqual(initialChoices(LOW_ROW, { handle: 'cable', old: 'a' }, { reps: 1, weight: 5, adj: { handle: 'ghost', old: 'a' } }), {},
+    'невідомий варіант і прибране регулювання не підставляються');
+});
+
+/** Налаштування в пам'яті (store.all / put / remove, як src/store.js). */
+function settingsStore(initial = []) {
+  const rows = new Map(initial.map((s) => [s.id, { ...s }]));
+  let clock = 5000;
+  return {
+    rows,
+    async all(kind) {
+      assert.equal(kind, 'settings');
+      return [...rows.values()].filter((s) => !s.deleted).map((s) => ({ ...s }));
+    },
+    async put(kind, obj) {
+      assert.equal(kind, 'settings');
+      const saved = { ...obj, updatedAt: ++clock };
+      rows.set(saved.id, saved);
+      return { ...saved };
+    },
+  };
+}
+
+test('saveChoices: вибір у підході стає налаштуванням клієнта; однакове не переписується', async () => {
+  const store = settingsStore([
+    { id: 'c1|eq-26-a|handle', clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adjustmentId: 'handle', value: 'v-bar', by: 'client', updatedAt: 10 },
+    { id: 'c1|eq-26-a|grip', clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adjustmentId: 'grip', value: 'wide', by: 'client', updatedAt: 11 },
+  ]);
+  const n = await saveChoices(store, {
+    clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adj: { handle: 'rope', grip: 'wide' }, by: 'trainer',
+  });
+  assert.equal(n, 1);
+  assert.deepEqual(
+    (({ id, clientId, equipmentId, exerciseId, adjustmentId, value, by }) => ({ id, clientId, equipmentId, exerciseId, adjustmentId, value, by }))(store.rows.get('c1|eq-26-a|handle')),
+    { id: 'c1|eq-26-a|handle', clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adjustmentId: 'handle', value: 'rope', by: 'trainer' });
+  assert.equal(store.rows.get('c1|eq-26-a|grip').updatedAt, 11, 'той самий хват — налаштування не чіпається');
+  // нове налаштування (його ще не було) — створюється; порожній вибір — нічого
+  assert.equal(await saveChoices(store, { clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-b', adj: { handle: 'rope' }, by: 'client' }), 1);
+  assert.equal(store.rows.get('c1|eq-26-b|handle').value, 'rope');
+  assert.equal(await saveChoices(store, { clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adj: undefined, by: 'client' }), 0);
+});
+
 test('deleteSet м\'який: прибирає один підхід; останній — сесія deleted, а не зникає', async () => {
   const store = memoryStore([S('a', '2026-10-17', [{ reps: 10, weight: 40 }, { reps: 8, weight: 45 }])]);
   await deleteSet(store, store.rows.get('a'), 0);

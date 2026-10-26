@@ -1,7 +1,7 @@
 // Операції журналу над сховищем: сесії, підходи, налаштування, каскадне видалення клієнта.
 // Без DOM. Одна сесія = клієнт + вправа + дата; нові підходи дня додаються до неї.
 
-import { uuid, today, settingId } from '../core/model.js';
+import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
 
@@ -79,6 +79,39 @@ export async function saveSetting(store, { clientId, equipmentId, exerciseId, ad
 
 export async function clearSetting(store, clientId, exerciseId, adjustmentId) {
   return store.remove('settings', settingId(clientId, exerciseId, adjustmentId));
+}
+
+/**
+ * Початковий вибір ручки / хвату / стійки у формі нового підходу: для кожного регулювання-варіанта
+ * тренажера — поточне налаштування клієнта (values — settingValues цієї вправи), інакше — з останнього
+ * підходу (last.adj), інакше нічого. Лише варіанти, що є на тренажері. → {[adjustmentId]: optionId}
+ */
+export function initialChoices(equipment, values = {}, last = null) {
+  const out = {};
+  const fromSet = (last && last.adj && typeof last.adj === 'object') ? last.adj : {};
+  for (const a of choiceAdjustments(equipment)) {
+    const has = (v) => typeof v === 'string' && (a.options || []).some((o) => o && o.id === v);
+    const v = has((values || {})[a.id]) ? values[a.id] : has(fromSet[a.id]) ? fromSet[a.id] : null;
+    if (v) out[a.id] = v;
+  }
+  return out;
+}
+
+/**
+ * Вибір у новому підході на сьогодні стає поточним налаштуванням клієнта (схема показує той самий хват).
+ * Пише лише змінене (той самий варіант не переписується). → скільки налаштувань записано
+ */
+export async function saveChoices(store, { clientId, equipmentId, exerciseId, adj, by }) {
+  const entries = Object.entries(adj && typeof adj === 'object' ? adj : {}).filter(([, v]) => typeof v === 'string' && v);
+  if (!entries.length) return 0;
+  const current = await settingValues(store, clientId, exerciseId);
+  let n = 0;
+  for (const [adjustmentId, value] of entries) {
+    if (current[adjustmentId] === value) continue;
+    await saveSetting(store, { clientId, equipmentId, exerciseId, adjustmentId, value, by });
+    n++;
+  }
+  return n;
 }
 
 /** Видаляє клієнта разом з усіма його сесіями й налаштуваннями (м'яко, щоб видалення передалось при обміні). */

@@ -3,7 +3,7 @@
 // Порядок виконання: у сесії немає часу створення, тож за порядок править updatedAt (останній підхід).
 
 import { h } from './dom.js';
-import { formatSet } from '../core/model.js';
+import { formatSetLine } from '../core/model.js';
 
 const hasSets = (s) => s && !s.deleted && Array.isArray(s.sets) && s.sets.length > 0;
 const byUpdated = (a, b) => (a.updatedAt || 0) - (b.updatedAt || 0);
@@ -31,7 +31,7 @@ export function pastWorkoutDate(sessions, todayStr) {
 }
 
 /**
- * Рядки списку дня: «тренажер · вправа — підходи» (формат підходів як в історії вправи).
+ * Рядки списку дня: «тренажер · вправа — підходи» (формат підходів як в історії вправи — formatSetLine).
  * → [{ equipmentId, exerciseId, title, sets: string[], text }]
  */
 export function dayEntries(sessions, equipment) {
@@ -41,7 +41,8 @@ export function dayEntries(sessions, equipment) {
     const ex = eq && (eq.exercises || []).find((x) => x.id === s.exerciseId);
     const eqName = eq ? eq.name : 'Невідомий тренажер';
     const title = ex && ex.name && ex.name !== eqName ? `${eqName} · ${ex.name}` : eqName;
-    const sets = s.sets.map((set) => formatSet(eq ? eq.weightMode : 'single', set));
+    // Той самий рядок, що в «Історії»: вага за типом вправи, ручка / хват, смайлик.
+    const sets = s.sets.map((set) => formatSetLine(eq || null, s.exerciseId, set));
     return { equipmentId: s.equipmentId, exerciseId: s.exerciseId, title, sets, text: `${title} — ${sets.join('; ')}` };
   });
 }

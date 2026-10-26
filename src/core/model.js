@@ -4,11 +4,13 @@
 // Усі сутності мають: id (uuid рядок), updatedAt (мс), deleted (bool, опц.)
 // Client     { id, name, updatedAt, deleted? }
 // Equipment  { id, name, siteName|null, siteNo|null, group, weightMode, exercises: Exercise[],
-//              adjustments: Adjustment[], schemeId|null, hidden?, rare?, retired?, custom?,
+//              adjustments: Adjustment[], schemeId|null, step?, hidden?, rare?, retired?, custom?,
 //              catalogVersion?, updatedAt, deleted? }
 //   rare — у меню в кінці групи, сірим; retired — прибраний з каталогу (у меню лише з записами);
 //   catalogVersion — до якої версії каталогу запис уже оновлено (catalog.upgradeEquipment).
-// Exercise   { id, name, deleted? }
+//   step — явний крок ваги тренажера (кг; штанга 2,5, кросовер 5), інакше weightStep визначає за типом.
+// Exercise   { id, name, weightMode?, deleted? } — weightMode вправи (кросовер: Л/П і одна вага на одному
+//            тренажері); немає — тип тренажера (exerciseWeightMode).
 // Adjustment { id, label, kind: 'positions'|'options', count?, options?: [{id,label,color?}],
 //              approx?: bool, unknown?: bool, deleted? }
 // Session    { id, clientId, equipmentId, exerciseId, date:'YYYY-MM-DD', sets: Set[], updatedAt, deleted? }
@@ -16,6 +18,8 @@
 //            legs: { reps, weight, leg: null|'left'|'right' } (null — дві ноги, загальна вага на платформі;
 //                  старі записи цих тренажерів у вигляді perHand { reps, left, right } читаються як були)
 //            bodyweight: { reps, extra|null } · cardio: { minutes, km|null, kcal|null }
+//            + необов'язково для всіх: adj: {[adjustmentId]: optionId} — вибір регулювань-варіантів
+//              (ручка, хват, стійка) на момент підходу; feel: 1..5 — як пройшов (FEELS).
 // Setting    { id: `${clientId}|${exerciseId}|${adjustmentId}`, clientId, equipmentId, exerciseId,
 //              adjustmentId, value, updatedAt, by:'trainer'|'client' }
 // Meta       { role, deviceId, clientId, trainerName, lastBackupAt, aliases, catalogVersion? }
@@ -48,6 +52,7 @@ export const GROUPS = Object.freeze({
   arms: 'Руки',
   back: 'Спина',
   dumbbells: 'Гантелі',
+  barbell: 'Штанга',
   bar: 'Турнік',
   cardio: 'Кардіо',
 });
@@ -60,6 +65,36 @@ export const WEIGHT_MODES = Object.freeze({
   bodyweight: 'Власна вага (+ додаткова)',
   cardio: 'Кардіо (час, дистанція)',
 });
+
+/** «Як пройшов підхід» (Set.feel): значення 1..5 від «Дуже легко» до «Дуже важко». */
+export const FEELS = Object.freeze([
+  Object.freeze({ value: 1, emoji: '😄', label: 'Дуже легко' }),
+  Object.freeze({ value: 2, emoji: '🙂', label: 'Легко' }),
+  Object.freeze({ value: 3, emoji: '😐', label: 'Нормально' }),
+  Object.freeze({ value: 4, emoji: '😣', label: 'Важко' }),
+  Object.freeze({ value: 5, emoji: '🥵', label: 'Дуже важко' }),
+]);
+
+/** Смайлик за значенням feel або null. */
+export function feelOf(value) {
+  return FEELS.find((f) => f.value === value) || null;
+}
+
+/**
+ * Тип ваги вправи: власний weightMode вправи (кросовер: зведення — Л/П, тяга каната — одна вага),
+ * інакше — тренажера. Усі місця, що працюють з підходами вправи, беруть тип звідси.
+ */
+export function exerciseWeightMode(equipment, exerciseId) {
+  if (!equipment) return 'single';
+  const ex = (equipment.exercises || []).find((x) => x && x.id === exerciseId);
+  if (ex && Object.hasOwn(WEIGHT_MODES, ex.weightMode || '')) return ex.weightMode;
+  return equipment.weightMode;
+}
+
+/** Регулювання тренажера, вибір яких пишеться в підхід (варіанти: ручка, хват, стійка), без прибраних. */
+export function choiceAdjustments(equipment) {
+  return ((equipment && equipment.adjustments) || []).filter((a) => a && a.kind === 'options' && !a.deleted);
+}
 
 // --- розбір чисел ----------------------------------------------------------
 
@@ -154,22 +189,60 @@ export function stepText(step) {
 const isMultiple = (n, step) => Math.abs(n / step - Math.round(n / step)) < 1e-9;
 
 /**
- * Крок ваги тренажера: 5 — блок зі шпилькою (single), 2.5 — диски (perHand тренажер),
+ * Крок ваги тренажера: явний equipment.step (штанга 2,5, кросовер 5 — і для Л/П), інакше
+ * 5 — блок зі шпилькою (single), 2.5 — диски (perHand тренажер, штанга),
  * null — без обмеження (гантелі, турнік, кардіо).
  */
 export function weightStep(equipment) {
-  if (!equipment || equipment.group === 'dumbbells') return null;
+  if (!equipment) return null;
+  const own = Number(equipment.step);
+  if (Number.isFinite(own) && own > 0) return own;
+  if (equipment.group === 'dumbbells') return null;
+  if (equipment.group === 'barbell') return 2.5;
   if (equipment.weightMode === 'single') return 5;
   if (equipment.weightMode === 'perHand' || equipment.weightMode === 'legs') return 2.5;
   return null;
 }
 
+// id регулювань і варіантів — як у файлі обміну (sync): латиниця, цифри, «-», «_».
+const CHOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+/**
+ * Вибір регулювань-варіантів у підході. Невідоме відкидається (не помилка — підхід зберігається):
+ * не id-рядок; з adjustments — не регулювання-варіант цього тренажера (позиції в підхід не пишуться)
+ * або варіанта в ньому немає. Прибране тренером (deleted) лишається — правка старого підходу.
+ * → { [adjustmentId]: optionId } | null (нічого не вибрано)
+ */
+function cleanChoices(adj, adjustments) {
+  if (!isPlainObject(adj)) return null;
+  const byId = Array.isArray(adjustments) ? new Map(adjustments.filter(Boolean).map((a) => [a.id, a])) : null;
+  const out = {};
+  for (const [id, value] of Object.entries(adj)) {
+    if (!CHOICE_ID.test(id) || typeof value !== 'string' || !CHOICE_ID.test(value)) continue;
+    if (byId) {
+      const a = byId.get(id);
+      if (!a || a.kind !== 'options' || !(a.options || []).some((o) => o && o.id === value)) continue;
+    }
+    out[id] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** «Як пройшов підхід»: 1..5 (число або рядок з кнопки); інше — null (не зберігається). */
+function cleanFeel(raw) {
+  const n = typeof raw === 'string' && /^\d$/.test(raw.trim()) ? Number(raw.trim()) : raw;
+  return feelOf(n) ? n : null;
+}
+
 /**
  * Перевіряє введений підхід. Приймає рядки з комою або крапкою.
  * opts.step — крок ваги тренажера (weightStep); вага не кратна кроку → підказка.
+ * opts.adjustments — регулювання тренажера: raw.adj лишає лише вибір їхніх варіантів.
+ * raw.adj / raw.feel необов'язкові; невідоме в них відкидається, порожнє — поля в підході немає.
  * → {ok:true, set} | {ok:false, errors:{field: 'текст'}}
  */
-export function validateSet(weightMode, raw = {}, { step = null } = {}) {
+export function validateSet(weightMode, raw = {}, { step = null, adjustments = null } = {}) {
   const fields = FIELDS[weightMode];
   if (!fields) return { ok: false, errors: { _: 'Невідомий тип тренажера' } };
   const checked = fields(raw || {});
@@ -186,6 +259,10 @@ export function validateSet(weightMode, raw = {}, { step = null } = {}) {
     else set[key] = value;
   }
   if (Object.keys(errors).length) return { ok: false, errors };
+  const adj = cleanChoices((raw || {}).adj, adjustments);
+  if (adj) set.adj = adj;
+  const feel = cleanFeel((raw || {}).feel);
+  if (feel) set.feel = feel;
   return { ok: true, set };
 }
 
@@ -223,6 +300,35 @@ export function formatSet(weightMode, set) {
     default:
       return '';
   }
+}
+
+/**
+ * Назви вибраних у підході варіантів — у порядку регулювань тренажера. Регулювання, яке тренер
+ * прибрав (deleted), — з назвою (підхід так і зроблено); варіанта чи регулювання вже немає — пропуск.
+ */
+export function choiceLabels(equipment, adj) {
+  if (!isPlainObject(adj)) return [];
+  const out = [];
+  for (const a of (equipment && equipment.adjustments) || []) {
+    if (!a || a.kind !== 'options' || typeof adj[a.id] !== 'string') continue;
+    const o = (a.options || []).find((x) => x && x.id === adj[a.id]);
+    if (o && o.label) out.push(o.label);
+  }
+  return out;
+}
+
+/**
+ * Рядок підходу для «Історії», «Сьогодні» і «Календаря» (одна функція на всі три):
+ * '10 × 40 кг · Канат · 😣' — вага за типом вправи, назви вибраних варіантів, смайлик.
+ * Старий підхід без вибору — як formatSet. Невідомий тренажер — як одна вага.
+ */
+export function formatSetLine(equipment, exerciseId, set) {
+  if (!set) return '';
+  const mode = equipment ? exerciseWeightMode(equipment, exerciseId) : 'single';
+  const parts = [formatSet(mode, set), ...choiceLabels(equipment, set.adj)];
+  const feel = feelOf(set.feel);
+  if (feel) parts.push(feel.emoji);
+  return parts.filter(Boolean).join(' · ');
 }
 
 /** '2026-10-17' → '17.10.2026' */

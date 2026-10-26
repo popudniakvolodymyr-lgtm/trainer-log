@@ -70,6 +70,9 @@
   border-radius: 11px; color: var(--primary); font-weight: 700; line-height: 1.2; text-decoration: none;
 }
 .ex-tab.is-active { background: var(--primary); color: var(--primary-text); }
+/* багато вправ (кросовер — шість): сітка по дві, назви цілими */
+.ex-switch-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ex-switch-many .ex-tab { min-height: 48px; font-size: 0.95rem; }
 .scheme-box { margin: 0 0 var(--gap); }
 .ex-section { margin: 20px 0 0; }
 
@@ -136,6 +139,34 @@
   position: absolute; inset: 0; width: 100%; height: 100%;
   opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer;
 }
+
+/* вибір ручки / хвату / стійки в підході (P1): ряд кнопок-варіантів, вибране — залите */
+.log-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.log-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 22px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 600; line-height: 1.2; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.log-chip.is-active { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+/* «Як пройшов підхід» (P2): 5 смайликів і підпис вибраного */
+.log-feel-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.log-feel-btn {
+  min-height: 52px; padding: 0;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); font-size: 1.7rem; line-height: 1; cursor: pointer;
+  filter: grayscale(0.6); opacity: 0.75;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.log-feel-btn.is-active {
+  filter: none; opacity: 1;
+  border-color: var(--primary); background: var(--primary-soft);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.log-feel-text { margin: 0; text-align: center; color: var(--muted); font-size: 0.95rem; }
+.log-feel-text.is-set { color: var(--text); font-weight: 700; }
 
 /* --- вибір значення регулювання --- */
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }

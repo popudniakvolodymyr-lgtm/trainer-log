@@ -5,13 +5,14 @@
 // Після запису, правки й видалення підходу екран перемальовується на тій самій прокрутці.
 
 import { h, mount, toast, confirmDialog } from './dom.js';
-import { formatDate, formatSet, weightStep, today } from '../core/model.js';
+import { formatDate, formatSetLine, weightStep, today, exerciseWeightMode, choiceAdjustments } from '../core/model.js';
 import { chartSeries } from '../core/chartdata.js';
 import { renderChart } from './chart.js';
 import { renderScheme } from '../schemes/index.js';
 import { openSetForm, openSettingPicker } from './log-form.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
+  initialChoices, saveChoices,
 } from './log-data.js';
 
 const exHref = (clientId, equipmentId, exerciseId, date = null) =>
@@ -41,7 +42,8 @@ function exerciseSwitcher(clientId, equipment, exercises, current, rerender, dat
     history.replaceState(history.state, '', href);
     rerender();
   };
-  return h('nav', { class: 'ex-switch', role: 'tablist', 'aria-label': 'Вправа' },
+  // Більше трьох вправ (кросовер — шість) — сіткою по дві, щоб назви не вилазили за екран.
+  return h('nav', { class: `ex-switch${exercises.length > 3 ? ' ex-switch-many' : ''}`, role: 'tablist', 'aria-label': 'Вправа' },
     exercises.map((ex) => {
       const href = exHref(clientId, equipment.id, ex.id, date);
       return h('a', {
@@ -53,7 +55,8 @@ function exerciseSwitcher(clientId, equipment, exercises, current, rerender, dat
     }));
 }
 
-function historyView(weightMode, sessions, onEdit, onDelete) {
+/** Історія вправи; line(set) — рядок підходу (formatSetLine: вага, ручка / хват, смайлик). */
+function historyView(line, sessions, onEdit, onDelete) {
   if (!sessions.length) return h('p', { class: 'muted' }, 'Записів ще немає.');
   return h('div', { class: 'history' }, [...sessions].reverse().map((session) => h('section', { class: 'card history-day' },
     h('h3', { class: 'history-date' }, formatDate(session.date)),
@@ -61,7 +64,7 @@ function historyView(weightMode, sessions, onEdit, onDelete) {
       h('button', {
         class: 'history-set', type: 'button', 'aria-label': `Змінити підхід ${i + 1}`,
         onclick: () => onEdit(session, i),
-      }, h('span', { class: 'history-n' }, `${i + 1}.`), h('span', { class: 'history-text' }, formatSet(weightMode, set)),
+      }, h('span', { class: 'history-n' }, `${i + 1}.`), h('span', { class: 'history-text' }, line(set)),
       h('span', { class: 'history-edit', 'aria-hidden': 'true' }, '✎')),
       h('button', {
         class: 'history-del', type: 'button', 'aria-label': `Видалити підхід ${i + 1}`, title: 'Видалити підхід',
@@ -84,8 +87,12 @@ export async function renderExercise(container, ctx) {
   const exercises = (equipment.exercises || []).filter((e) => !e.deleted);
   if (!exercises.length) return notFound(container, ctx, 'У тренажера немає вправ');
   const exercise = exercises.find((e) => e.id === params.exerciseId) || exercises[0];
-  const weightMode = equipment.weightMode;
+  // Тип ваги — вправи (кросовер: зведення Л/П, тяга каната — одна вага), інакше тренажера.
+  const weightMode = exerciseWeightMode(equipment, exercise.id);
   const role = meta.role;
+  // Ручка / хват / стійка: вибір пишеться в кожен підхід (P1).
+  const choices = choiceAdjustments(equipment);
+  const line = (set) => formatSetLine(equipment, exercise.id, set);
 
   const sessions = await listSessions(store, client.id, { exerciseId: exercise.id });
   const values = await settingValues(store, client.id, exercise.id);
@@ -98,6 +105,7 @@ export async function renderExercise(container, ctx) {
   const logDate = params.date && params.date <= todayStr ? params.date : todayStr;
   // Свіжий список сесій на момент збереження: «Зберегти й додати ще» підставляє щойно записане.
   let current = sessions;
+  let currentValues = values;
   const record = () => {
     const y = window.scrollY;
     openSetForm({
@@ -107,9 +115,21 @@ export async function renderExercise(container, ctx) {
       date: logDate,
       initial: lastSet(current, { upTo: logDate }),
       initialFor: (date) => lastSet(current, { upTo: date }),
+      // Початковий вибір: поточне налаштування клієнта, інакше — з останнього підходу.
+      choices,
+      adjustments: equipment.adjustments || [],
+      chosen: initialChoices(equipment, currentValues, lastSet(current, { upTo: logDate })),
+      chosenFor: (date) => initialChoices(equipment, currentValues, lastSet(current, { upTo: date })),
       allowAgain: true,
       onSave: async (set, date) => {
-        await addSet(store, { ...common, set, date: date || todayStr });
+        const day = date || todayStr;
+        await addSet(store, { ...common, set, date: day });
+        // Підхід на сьогодні: вибраний хват стає налаштуванням (схема показує те саме).
+        // Минула дата — лише сам підхід.
+        if (day === todayStr && set.adj) {
+          await saveChoices(store, { ...common, adj: set.adj, by: role });
+          currentValues = await settingValues(store, client.id, exercise.id);
+        }
         current = await listSessions(store, client.id, { exerciseId: exercise.id });
         await stay(y);
       },
@@ -117,7 +137,7 @@ export async function renderExercise(container, ctx) {
   };
 
   const deleteText = (session, index) =>
-    `Видалити підхід ${formatSet(weightMode, session.sets[index])} від ${formatDate(session.date)}?`;
+    `Видалити підхід ${line(session.sets[index])} від ${formatDate(session.date)}?`;
   const remove = async (session, index) => {
     await deleteSet(store, session, index);
     toast('Підхід видалено');
@@ -130,6 +150,9 @@ export async function renderExercise(container, ctx) {
       step,
       title: `Підхід ${index + 1} · ${formatDate(session.date)}`,
       initial: session.sets[index],
+      // Правка показує й міняє вибір саме цього підходу; налаштування клієнта не чіпає.
+      choices,
+      adjustments: equipment.adjustments || [],
       deleteText: deleteText(session, index),
       onSave: async (set) => {
         await updateSet(store, session, index, set);
@@ -201,7 +224,7 @@ export async function renderExercise(container, ctx) {
     exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
     schemeBox,
     h('section', { class: 'ex-section' }, h('h2', null, 'Графік'), chartBox),
-    h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(weightMode, sessions, edit, askDelete)),
+    h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(line, sessions, edit, askDelete)),
     h('div', { class: 'log-bar' },
       h('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: record },
         logDate === todayStr ? 'Записати підхід' : `Записати на ${formatDate(logDate)}`))));

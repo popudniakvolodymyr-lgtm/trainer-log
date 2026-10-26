@@ -19,11 +19,11 @@ test('today — локальна дата YYYY-MM-DD', () => {
   assert.match(today(), /^\d{4}-\d{2}-\d{2}$/);
 });
 
-test('GROUPS — 9 груп у порядку меню з українськими назвами', () => {
+test('GROUPS — 10 груп у порядку меню з українськими назвами', () => {
   assert.deepEqual(Object.keys(GROUPS),
-    ['chest', 'legs', 'shoulders', 'abs', 'arms', 'back', 'dumbbells', 'bar', 'cardio']);
+    ['chest', 'legs', 'shoulders', 'abs', 'arms', 'back', 'dumbbells', 'barbell', 'bar', 'cardio']);
   assert.deepEqual(Object.values(GROUPS),
-    ['Груди', 'Ноги', 'Плечі', 'Прес', 'Руки', 'Спина', 'Гантелі', 'Турнік', 'Кардіо']);
+    ['Груди', 'Ноги', 'Плечі', 'Прес', 'Руки', 'Спина', 'Гантелі', 'Штанга', 'Турнік', 'Кардіо']);
 });
 
 test('WEIGHT_MODES — пʼять типів ваги (W2: «Дві ноги / одна нога»)', () => {
@@ -234,4 +234,130 @@ test('legs: історія — «10 × 120 кг», «10 × 60 кг · ліва �
   assert.equal(formatSet('legs', { reps: 12, weight: 57.5, leg: 'right' }), '12 × 57,5 кг · права нога');
   // записано до перемикача, коли тренажер був «ліва/права рука»
   assert.equal(formatSet('legs', { reps: 10, left: 20, right: 22.5 }), '10 × Л 20 / П 22,5 кг');
+});
+
+// --- п'ята черга: хват і смайлик у підході, вага вправи (spec «Правки, п'ята черга» P1–P4) ----
+
+import { FEELS, exerciseWeightMode, formatSetLine } from '../src/core/model.js';
+
+// Тренажер як у каталозі: «Ручка» (варіанти) і «Висота блока» (позиції) — позиції в підхід не пишуться.
+const HANDLE = {
+  id: 'handle', label: 'Ручка', kind: 'options',
+  options: [{ id: 'v-bar', label: 'V-подібна' }, { id: 'rope', label: 'Канат' }, { id: 'd-handle', label: 'Одинарна D-ручка' }],
+};
+const CROSS = {
+  id: 'eq-crossover', name: 'Кросовер', group: 'chest', weightMode: 'single', step: 5,
+  exercises: [
+    { id: 'eq-crossover-a', name: 'Зведення рук у кросовері', weightMode: 'perHand' },
+    { id: 'eq-crossover-c', name: 'Тяга каната до обличчя', weightMode: 'single' },
+    { id: 'eq-crossover-x', name: 'Своя вправа тренера' },
+  ],
+  adjustments: [{ id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true }, HANDLE],
+};
+const GRIPS = {
+  id: 'grip', label: 'Хват', kind: 'options',
+  options: [{ id: 'green', label: 'Верх' }, { id: 'red', label: 'Вигин' }, { id: 'orange', label: 'Низ' }],
+};
+const ROW = {
+  id: 'eq-22', name: 'Горизонтальна тяга', group: 'back', weightMode: 'perHand',
+  exercises: [{ id: 'eq-22-a', name: 'Горизонтальна тяга' }],
+  adjustments: [{ id: 'seat', label: 'Висота сидіння', kind: 'positions', count: 5 }, GRIPS],
+};
+
+test('GROUPS: «Штанга» одразу після «Гантелі» (P3)', () => {
+  const keys = Object.keys(GROUPS);
+  assert.equal(keys[keys.indexOf('dumbbells') + 1], 'barbell');
+  assert.equal(GROUPS.barbell, 'Штанга');
+});
+
+test('FEELS — пʼять смайликів від «Дуже легко» до «Дуже важко», значення 1..5', () => {
+  assert.deepEqual(FEELS.map((f) => [f.value, f.emoji, f.label]), [
+    [1, '😄', 'Дуже легко'], [2, '🙂', 'Легко'], [3, '😐', 'Нормально'], [4, '😣', 'Важко'], [5, '🥵', 'Дуже важко'],
+  ]);
+});
+
+test('exerciseWeightMode: вправа з власним типом ваги — її, без нього — тренажера', () => {
+  assert.equal(exerciseWeightMode(CROSS, 'eq-crossover-a'), 'perHand');
+  assert.equal(exerciseWeightMode(CROSS, 'eq-crossover-c'), 'single');
+  assert.equal(exerciseWeightMode(CROSS, 'eq-crossover-x'), 'single', 'своя вправа тренера — тип тренажера');
+  assert.equal(exerciseWeightMode(CROSS, 'немає-такої'), 'single');
+  assert.equal(exerciseWeightMode(ROW, 'eq-22-a'), 'perHand');
+  assert.equal(exerciseWeightMode({ ...CROSS, exercises: [{ id: 'q', name: 'q', weightMode: 'rocket' }] }, 'q'), 'single',
+    'невідомий тип у вправі — тип тренажера');
+});
+
+test('weightStep: явний крок тренажера (штанга 2,5, кросовер 5 і для Л/П)', () => {
+  assert.equal(weightStep(CROSS), 5);
+  assert.equal(weightStep({ ...CROSS, weightMode: 'perHand' }), 5);
+  assert.equal(weightStep({ weightMode: 'single', group: 'barbell', step: 2.5 }), 2.5);
+  assert.equal(weightStep({ weightMode: 'single', group: 'barbell' }), 2.5, 'своя штанга тренера — диски');
+  assert.equal(weightStep({ weightMode: 'single', group: 'chest' }), 5, 'без кроку — як раніше');
+});
+
+test('validateSet: adj (лише варіанти) і feel 1..5 зберігаються разом з підходом', () => {
+  const r = validateSet('single', { reps: '10', weight: '40', adj: { handle: 'rope' }, feel: 4 }, { adjustments: CROSS.adjustments });
+  assert.deepEqual(r, { ok: true, set: { reps: 10, weight: 40, adj: { handle: 'rope' }, feel: 4 } });
+  // feel з кнопки може прийти рядком
+  assert.deepEqual(validateSet('cardio', { minutes: '20', feel: '2' }),
+    { ok: true, set: { minutes: 20, km: null, kcal: null, feel: 2 } });
+});
+
+test('validateSet: без вибору й смайлика — підхід як раніше (полів немає)', () => {
+  assert.deepEqual(validateSet('single', { reps: '10', weight: '40', adj: {}, feel: null }),
+    { ok: true, set: { reps: 10, weight: 40 } });
+  assert.deepEqual(validateSet('single', { reps: '10', weight: '40', adj: { handle: null, grip: '' } }, { adjustments: CROSS.adjustments }),
+    { ok: true, set: { reps: 10, weight: 40 } });
+});
+
+test('validateSet: сміття в adj і feel не зберігається', () => {
+  const r = validateSet('perHand', {
+    reps: 8, left: 20, right: 20, feel: 9,
+    adj: { handle: 'rope', height: 3, grip: 'green', ghost: 'x', bad: { a: 1 } },
+  }, { adjustments: CROSS.adjustments });
+  assert.deepEqual(r, { ok: true, set: { reps: 8, left: 20, right: 20, adj: { handle: 'rope' } } },
+    'позиції (height), чуже регулювання, невідомий варіант і смайлик поза 1..5 — відкинуто');
+  for (const feel of [0, 6, 2.5, 'дуже', -1, true]) {
+    assert.equal('feel' in validateSet('single', { reps: 1, weight: 5, feel }).set, false, String(feel));
+  }
+  assert.equal('adj' in validateSet('single', { reps: 1, weight: 5, adj: 'rope' }).set, false);
+  assert.equal('adj' in validateSet('single', { reps: 1, weight: 5, adj: { handle: 'rope' } },
+    { adjustments: CROSS.adjustments.filter((a) => a.kind === 'positions') }).set, false);
+  // помилка ваги лишається помилкою — вибір її не ховає
+  assert.equal(validateSet('single', { reps: 1, weight: '', adj: { handle: 'rope' }, feel: 3 }).ok, false);
+});
+
+test('validateSet: без списку регулювань — приймає лише id-рядки', () => {
+  assert.deepEqual(validateSet('single', { reps: 5, weight: 10, adj: { handle: 'rope', 'x|y': 'a', grip: 'a/b' } }).set,
+    { reps: 5, weight: 10, adj: { handle: 'rope' } });
+});
+
+test('formatSetLine: «10 × 40 кг · Канат · 😣»', () => {
+  assert.equal(formatSetLine(CROSS, 'eq-crossover-c', { reps: 10, weight: 40, adj: { handle: 'rope' }, feel: 4 }),
+    '10 × 40 кг · Канат · 😣');
+});
+
+test('formatSetLine: Л/П за типом вправи; хват без смайлика; смайлик без хвату', () => {
+  assert.equal(formatSetLine(ROW, 'eq-22-a', { reps: 10, left: 22.5, right: 22.5, adj: { grip: 'orange' } }),
+    '10 × Л 22,5 / П 22,5 кг · Низ');
+  assert.equal(formatSetLine(CROSS, 'eq-crossover-a', { reps: 12, left: 10, right: 15, feel: 1 }),
+    '12 × Л 10 / П 15 кг · 😄');
+});
+
+test('formatSetLine: старий підхід без вибору — як formatSet', () => {
+  assert.equal(formatSetLine(ROW, 'eq-22-a', { reps: 10, left: 20, right: 22.5 }), '10 × Л 20 / П 22,5 кг');
+  assert.equal(formatSetLine(null, 'x', { reps: 3, weight: 1 }), '3 × 1 кг', 'невідомий тренажер — одна вага');
+});
+
+test('formatSetLine: назви в порядку регулювань тренажера; прибране тренером — з назвою, зникле — пропускається', () => {
+  const two = { ...ROW, adjustments: [GRIPS, HANDLE] };
+  assert.equal(formatSetLine(two, 'eq-22-a', { reps: 5, left: 10, right: 10, adj: { handle: 'v-bar', grip: 'red' }, feel: 3 }),
+    '5 × Л 10 / П 10 кг · Вигин · V-подібна · 😐');
+  // тренер прибрав регулювання (deleted) — підхід так і зроблено, назва лишається
+  const removed = { ...ROW, adjustments: [ROW.adjustments[0], { ...GRIPS, deleted: true }] };
+  assert.equal(formatSetLine(removed, 'eq-22-a', { reps: 5, left: 10, right: 10, adj: { grip: 'red' } }),
+    '5 × Л 10 / П 10 кг · Вигин');
+  // варіанта / регулювання на тренажері вже немає — без сміттєвих id
+  const gone = { ...ROW, adjustments: [ROW.adjustments[0], { ...GRIPS, options: GRIPS.options.slice(0, 1) }] };
+  assert.equal(formatSetLine(gone, 'eq-22-a', { reps: 5, left: 10, right: 10, adj: { grip: 'red', handle: 'rope' }, feel: 5 }),
+    '5 × Л 10 / П 10 кг · 🥵');
 });

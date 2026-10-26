@@ -1,7 +1,7 @@
 // Форми журналу: запис/правка підходу (нижня панель) і вибір значення регулювання.
 
 import { h, sheet, toast, confirmDialog } from './dom.js';
-import { validateSet, formatNumber, formatDate, isLegacyHandsSet, today } from '../core/model.js';
+import { validateSet, formatNumber, formatDate, isLegacyHandsSet, today, FEELS, feelOf } from '../core/model.js';
 import { validLogDate } from './log-data.js';
 import { APPROX_TEXT } from '../schemes/index.js';
 
@@ -71,10 +71,17 @@ function segmented(label, options, value, onChange) {
  * weightMode 'legs': перемикач «Дві ноги / Одна нога» (+ «Ліва / Права»); стартовий вибір —
  * як в initial (останній підхід клієнта на цьому тренажері). Правка старого підходу «Л/П»
  * (до перемикача) — у старій формі з двома полями, щоб нічого не загубилось.
+ * Вибір у підході (P1): choices — регулювання-варіанти тренажера (ручка, хват, стійка), кожне — ряд
+ * кнопок; chosen — початковий вибір {adjId: optionId} (новий підхід — initialChoices; правка — вибір
+ * цього підходу, initial.adj); chosenFor(date) — вибір після зміни дати, якщо ряди ще не чіпали;
+ * adjustments — усі регулювання тренажера (перевірка adj у validateSet). Повторний натиск знімає вибір.
+ * «Як пройшов підхід» (P2): 5 смайликів (FEELS) з підписом вибраного; новий підхід — без вибору,
+ * правка — смайлик цього підходу; повторний натиск знімає.
  */
 export function openSetForm({
   weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
   date: givenDate = null, initialFor = null, deleteText = 'Видалити цей підхід?',
+  choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
 }) {
   const isNew = !onDelete;
   // Новий підхід: рядок «Дата: сьогодні» (вибір дати, майбутнє заборонено). Зміна дати — підстановка
@@ -155,6 +162,62 @@ export function openSetForm({
       errors[f.key]);
   });
 
+  // --- вибір ручки / хвату / стійки: ряд кнопок на кожне регулювання-варіант ---
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  let chosen = { ...(isObj(givenChosen) ? givenChosen : (!isNew && given && isObj(given.adj) ? given.adj : {})) };
+  let choicesTouched = false;
+  const choiceButtons = [];
+  const paintChoices = () => {
+    for (const { adjId, optId, btn } of choiceButtons) {
+      const on = chosen[adjId] === optId;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  };
+  const choiceRows = (choices || []).map((a) => {
+    const labelId = `l-adj-${a.id}`;
+    const buttons = (a.options || []).filter((o) => o && !o.deleted).map((o) => {
+      const btn = h('button', {
+        class: 'log-chip', type: 'button', dataset: { adj: a.id, value: o.id },
+        onclick: () => {
+          choicesTouched = true;
+          if (chosen[a.id] === o.id) delete chosen[a.id];
+          else chosen[a.id] = o.id;
+          paintChoices();
+        },
+      }, o.color ? h('span', { class: 'swatch', style: { background: o.color } }) : null, o.label);
+      choiceButtons.push({ adjId: a.id, optId: o.id, btn });
+      return btn;
+    });
+    if (!buttons.length) return null;
+    return h('div', { class: 'log-field log-choice' },
+      h('span', { class: 'label', id: labelId }, a.label),
+      h('div', { class: 'log-chips', role: 'group', 'aria-labelledby': labelId }, buttons));
+  });
+  paintChoices();
+
+  // --- «Як пройшов підхід»: 5 смайликів і підпис вибраного ---
+  let feel = !isNew && given && feelOf(given.feel) ? given.feel : null;
+  const feelText = h('p', { class: 'log-feel-text', 'aria-live': 'polite' });
+  const feelButtons = FEELS.map((f) => h('button', {
+    class: 'log-feel-btn', type: 'button', title: f.label, 'aria-label': f.label, dataset: { feel: String(f.value) },
+    onclick: () => { feel = feel === f.value ? null : f.value; paintFeel(); },
+  }, f.emoji));
+  function paintFeel() {
+    feelButtons.forEach((b, i) => {
+      const on = FEELS[i].value === feel;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    feelText.textContent = feel ? feelOf(feel).label : 'Не обов\'язково';
+    feelText.classList.toggle('is-set', !!feel);
+  }
+  paintFeel();
+  const feelRow = h('div', { class: 'log-field log-feel' },
+    h('span', { class: 'label', id: 'l-feel' }, 'Як пройшов підхід'),
+    h('div', { class: 'log-feel-row', role: 'group', 'aria-labelledby': 'l-feel' }, feelButtons),
+    feelText);
+
   // Рядок «Дата: сьогодні» — лише в новому підході. Натиск відкриває нативний вибір дати
   // (прозорий input type=date поверх рядка; showPicker — де браузер його має).
   let dateRow = null;
@@ -187,6 +250,12 @@ export function openSetForm({
           inputs[f.key].removeAttribute('aria-invalid');
         }
       }
+      // Вибір ручки / хвату — з тієї дати, якщо його ще не змінювали руками.
+      if (date !== was && chosenFor && !choicesTouched) {
+        const next = chosenFor(date);
+        chosen = { ...(isObj(next) ? next : {}) };
+        paintChoices();
+      }
     });
     dateRow = h('div', { class: 'log-field' },
       h('label', { class: 'log-date', for: 'f-date' },
@@ -202,10 +271,12 @@ export function openSetForm({
     const raw = {};
     for (const f of fields) raw[f.key] = inputs[f.key].value;
     if (mode === 'legs') raw.leg = leg;
+    raw.adj = chosen;
+    raw.feel = feel;
     // Правка старого підходу, де вагу не міняли (записано до кроку 5 / 2,5 кг), — не блокуємо.
     const keptOld = !isNew && initial && fields.filter((f) => f.snap)
       .every((f) => toNumber(inputs[f.key].value) === initial[f.key]);
-    const res = validateSet(mode, raw, { step: keptOld ? null : step });
+    const res = validateSet(mode, raw, { step: keptOld ? null : step, adjustments: adjustments || choices || [] });
     for (const f of fields) {
       const msg = res.ok ? '' : (res.errors[f.key] || '');
       errors[f.key].textContent = msg;
@@ -243,6 +314,8 @@ export function openSetForm({
   dateRow,
   legRows,
   rows,
+  choiceRows,
+  feelRow,
   h('button', { class: 'btn btn-primary btn-big', type: 'submit' }, 'Зберегти'),
   allowAgain
     ? h('button', { class: 'btn btn-big', type: 'button', onclick: () => submit(true) }, 'Зберегти й додати ще підхід')

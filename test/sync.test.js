@@ -345,6 +345,38 @@ test('trainer-to-client на новому телефоні: стає клієн�
   assert.deepEqual(r.state.sessions.map((s) => s.id), ['s1']);
 });
 
+// --- хват і смайлик у підході переходять разом з ним (spec «Правки, п'ята черга» P1, P2) ----------
+import { formatSetLine } from '../src/core/model.js';
+
+test('обмін файлом переносить вибір ручки (adj) і смайлик (feel): у тренера той самий рядок підходу', () => {
+  const set = { reps: 10, weight: 40, adj: { handle: 'rope' }, feel: 4 };
+  const s1 = { id: 's1', clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', date: '2026-10-20', sets: [set, { reps: 8, weight: 45 }], updatedAt: 100 };
+  const c = phone({ role: 'client', clientId: 'c1', clients: [{ id: 'c1', name: 'Олена', updatedAt: 1 }], sessions: [s1] });
+  const t = phone({ role: 'trainer', clients: [{ id: 'c1', name: 'Олена', updatedAt: 1 }] });
+  const r = importText(t, clientFile(c));
+  const got = r.state.sessions.find((s) => s.id === 's1');
+  assert.deepEqual(got.sets, [set, { reps: 8, weight: 45 }]);
+  const eq = r.state.equipment.find((e) => e.id === 'eq-26');
+  assert.equal(formatSetLine(eq, 'eq-26-a', got.sets[0]), '10 × 40 кг · Канат · 😣');
+  assert.equal(formatSetLine(eq, 'eq-26-a', got.sets[1]), '8 × 45 кг', 'старий підхід без вибору — як був');
+  // і назад клієнту — з тим самим вибором
+  const back = importText(c, JSON.stringify(buildPackage('trainer-to-client', selectForClient(r.state, 'c1'), r.state.meta)));
+  assert.deepEqual(back.state.sessions.find((s) => s.id === 's1').sets[0], set);
+});
+
+test('копія телефона відновлює підходи з вибором і смайликом', () => {
+  const sets = [{ reps: 12, left: 10, right: 15, adj: { handle: 'd-handle' }, feel: 2 }];
+  const s = phone({
+    role: 'trainer', clients: [{ id: 'L1', name: 'Олена', updatedAt: 1 }],
+    sessions: [{ id: 'x1', clientId: 'L1', equipmentId: 'eq-crossover', exerciseId: 'eq-crossover-a', date: '2026-10-21', sets, updatedAt: 5 }],
+  });
+  const r = importText(phone(), JSON.stringify(buildPackage('backup', selectBackup(s), s.meta)));
+  const got = r.state.sessions.find((x) => x.id === 'x1');
+  assert.deepEqual(got.sets, sets);
+  const eq = r.state.equipment.find((e) => e.id === 'eq-crossover');
+  assert.equal(formatSetLine(eq, 'eq-crossover-a', got.sets[0]), '12 × Л 10 / П 15 кг · Одинарна D-ручка · 🙂');
+});
+
 // --- резервна копія -----------------------------------------------------------
 
 test('відновлення з копії на чистому телефоні дає ті самі дані і роль', () => {

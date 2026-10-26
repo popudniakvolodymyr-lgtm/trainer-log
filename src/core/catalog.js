@@ -25,8 +25,9 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 /** Версія стартового каталогу; запис із меншою catalogVersion оновлює upgradeEquipment. */
 // 1 — перший засів; 2 — правки (П1–П9); 3 — кардіо отримує схему «cardio» (Q8);
 // 4 — третя черга: №4/№8 «дві ноги / одна нога» (W2), №7 важіль + валік (W1), ручки-Г на №14/№21 (W4),
-//     турнік — схема й хват (W6).
-export const CATALOG_VERSION = 4;
+//     турнік — схема й хват (W6);
+// 5 — п'ята черга: розділ «Штанга» (P3) і «Кросовер» (P4); решта тренажерів — без змін.
+export const CATALOG_VERSION = 5;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -138,6 +139,70 @@ const SITE = [
   }],
 ];
 
+// «Кросовер» (P4): один тренажер, шість вправ з перемикачем; у кожної вправи свій тип ваги — у зведеннях
+// і «Тязі одною рукою» окремо ліва і права, в інших одна вага. Крок 5 кг для всіх (блок зі шпилькою).
+// Висота блока — 5 позицій ⚠ (1 — найнижче, уточнити в залі); ручки — ті самі, що на блокових тягах.
+const CROSSOVER_STEP = 5;
+const CROSSOVER_EXERCISES = [
+  ['Зведення рук у кросовері', 'perHand'],
+  ['Зведення рук знизу вгору', 'perHand'],
+  ['Тяга каната до обличчя', 'single'],
+  ['Розгинання на трицепс', 'single'],
+  ['Згинання на біцепс', 'single'],
+  ['Тяга одною рукою', 'perHand'],
+];
+
+function crossover() {
+  const id = 'eq-crossover';
+  return {
+    id,
+    name: 'Кросовер',
+    siteName: null,
+    siteNo: null,
+    group: 'chest',
+    weightMode: 'single',
+    exercises: CROSSOVER_EXERCISES.map(([name, weightMode], i) => ({ id: `${id}-${'abcdefgh'[i]}`, name, weightMode })),
+    adjustments: [positions('height', 'Висота блока'), handleAdjustment()],
+    schemeId: 'crossover',
+    step: CROSSOVER_STEP,
+    catalogVersion: CATALOG_VERSION,
+    updatedAt: 0,
+  };
+}
+
+// «Штанга» (P3) — кожна вправа окремим пунктом, як «Гантелі». Вага одна — загальна на штанзі разом
+// з грифом, крок 2,5 кг. Хват — на жимах лежачи; «Стійка» на становій (автор погодив її як «хват»).
+const BARBELL_STEP = 2.5;
+const barbellGrips = () => ({
+  id: 'grip',
+  label: 'Хват',
+  kind: 'options',
+  options: [
+    { id: 'narrow', label: 'Вузький' },
+    { id: 'normal', label: 'Звичайний' },
+    { id: 'wide', label: 'Широкий' },
+  ],
+});
+const stance = () => ({
+  id: 'stance',
+  label: 'Стійка',
+  kind: 'options',
+  options: [{ id: 'classic', label: 'Класична' }, { id: 'sumo', label: 'Сумо' }],
+});
+// [слово для id `eq-bb-<слово>` і schemeId `bb-<слово>`, назва, регулювання?]
+const BARBELL = [
+  ['bench', 'Жим штанги лежачи', barbellGrips],
+  ['incline', 'Жим штанги на похилій лаві', barbellGrips],
+  ['deadlift', 'Станова тяга', stance],
+  ['romanian', 'Румунська тяга'],
+  ['squat', 'Присідання зі штангою'],
+  ['row', 'Тяга штанги в нахилі'],
+  ['ohp', 'Жим штанги стоячи'],
+  ['curl', 'Біцепс зі штангою'],
+  ['skull', 'Французький жим лежачи'],
+  ['hip-thrust', 'Ягідний міст зі штангою'],
+];
+
 // «Гантелі» — кожна вправа окремим пунктом, вага на кожну руку (П8).
 // [слово для id `eq-db-<слово>` і schemeId `db-<слово>`, назва]
 const DUMBBELLS = [
@@ -155,7 +220,7 @@ const DUMBBELLS = [
   ['squat', 'Присідання з гантеллю'],
 ];
 
-const extra = (id, name, group, weightMode, exercises, schemeId, version, adjustments = []) => ({
+const extra = (id, name, group, weightMode, exercises, schemeId, version, adjustments = [], step = null) => ({
   id,
   name,
   siteName: null,
@@ -165,6 +230,7 @@ const extra = (id, name, group, weightMode, exercises, schemeId, version, adjust
   exercises: exercises.map((exName, i) => ({ id: `${id}-${'abcdefgh'[i]}`, name: exName })),
   adjustments,
   schemeId,
+  ...(step ? { step } : {}),
   ...(version ? { catalogVersion: version } : {}),
   updatedAt: 0,
 });
@@ -189,8 +255,13 @@ export function seedEquipment() {
       updatedAt: 0,
     };
   });
+  list.push(crossover());
   for (const [slug, name] of DUMBBELLS) {
     list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, CATALOG_VERSION));
+  }
+  for (const [slug, name, adjustment] of BARBELL) {
+    list.push(extra(`eq-bb-${slug}`, name, 'barbell', 'single', [name], `bb-${slug}`, CATALOG_VERSION,
+      adjustment ? [adjustment()] : [], BARBELL_STEP));
   }
   list.push(
     extra('eq-bar', 'Турнік', 'bar', 'bodyweight', ['Підтягування'], 'pullup-bar', CATALOG_VERSION, [barGrips()]),
@@ -200,6 +271,17 @@ export function seedEquipment() {
 }
 
 // --- меню картки клієнта ----------------------------------------------------------
+
+/**
+ * Пошук тренажера (картка клієнта, «Тренажери» тренера): назва, назва з сайту і назва групи,
+ * без різниці регістру — «штанг» знаходить увесь розділ «Штанга», «крос» — «Кросовер».
+ */
+export function matchesSearch(eq, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  if (!eq) return false;
+  return `${eq.name || ''} ${eq.siteName || ''} ${GROUPS[eq.group] || ''}`.toLowerCase().includes(q);
+}
 
 /**
  * Чи тренажер не в меню клієнтів: сховав тренер (hidden:true) або прибрано з каталогу
@@ -302,10 +384,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV1 = byIdMap(seedV1());
   const seedsV2 = byIdMap(seedV2());
   const seedsV3 = byIdMap(seedV3());
+  const seedsV4 = byIdMap(seedV4());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 3) return seedsV3;
+    if (v >= 4) return seedsV4;
+    if (v === 3) return seedsV3;
     return v === 2 ? seedsV2 : seedsV1;
   };
   const live = (list) => (list || []).filter((x) => !x.deleted);
@@ -334,6 +418,9 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
         (id) => usedAdj.has(`${c.id}|${id}`), mergeAdjustment),
       catalogVersion: CATALOG_VERSION,
     };
+    // Крок ваги тренер не міняє — завжди з каталогу.
+    if (s.step) next.step = s.step;
+    else delete next.step;
     // «Сховати» тренер ставить явно (hidden: true/false); поля немає — бере каталог.
     if (!('hidden' in c)) {
       if (s.hidden) next.hidden = true;
@@ -356,9 +443,97 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   return changed;
 }
 
-// --- каталог версії 3: база для оновлення 3 → 4 ----------------------------------------
+// --- каталог версії 4: база для оновлення 4 → 5 ----------------------------------------
+// Не міняти: точна копія того, що засівала версія 4 (а не похідна від seedEquipment).
+// Наступна версія каталогу — так само зафіксуй тут копію версії 5.
+
+const V4_L_GRIPS = () => ({
+  id: 'grip-pos', label: 'Хват', kind: 'options',
+  options: [{ id: 'pos-1', label: 'Прямий' }, { id: 'pos-2', label: 'Під 90°' }],
+});
+const V4_BAR_GRIPS = () => ({
+  id: 'grip', label: 'Хват', kind: 'options',
+  options: [{ id: 'normal', label: 'Звичайний' }, { id: 'wide', label: 'Широкий' }, { id: 'reverse', label: 'Обратний' }],
+});
+
+// [№, назва з сайту, група, тип ваги, schemeId, особливе {name, exercises, adjustments, hidden, rare}]
+const SITE_V4 = [
+  [1, 'Жим у блоці', 'chest', 'single', 'cable-chest-press', { hidden: true }],
+  [2, 'Жим у тренажері', 'chest', 'perHand', 'plate-chest-press', { adjustments: () => [V3_SEAT()] }],
+  [3, 'Зведення рук у тренажері', 'chest', 'single', 'butterfly', {
+    name: 'Метелик',
+    exercises: [{ id: 'eq-03-a', name: 'Зведення рук' }, { id: 'eq-03-b', name: 'Відведення рук назад' }],
+    adjustments: () => [V3_POS('handles-pos', 'Позиція ручок'), V3_SEAT()],
+  }],
+  [4, 'Жим ногами лежачи', 'legs', 'legs', 'leg-press', {}],
+  [5, 'Жим ногами сидячи', 'legs', 'single', 'seated-leg-press', { hidden: true }],
+  [6, 'Зведення ніг у тренажері', 'legs', 'single', 'hip-adduction', {}],
+  [7, 'Згинання ніг лежачи на тренажері', 'legs', 'single', 'leg-curl', {
+    adjustments: () => [V3_POS('lever', 'Важіль'), V3_POS('roller', 'Валік')],
+  }],
+  [8, 'Присідання в тренажері «Гак-машина»', 'legs', 'legs', 'hack-squat', {}],
+  [9, 'Розведення ніг у тренажері', 'legs', 'single', 'hip-abduction', {}],
+  [10, 'Розгинання ніг у тренажері', 'legs', 'single', 'leg-extension', {
+    adjustments: () => [V3_POS('roller', 'Валік'), V3_POS('tilt', 'Нахил'), V3_POS('backrest', 'Спинка (вперед-назад)')],
+  }],
+  [12, 'Відведення рук у тренажері сидячи', 'shoulders', 'single', 'lateral-raise', { adjustments: () => [V3_SEAT()] }],
+  [13, 'Жим у блоці', 'shoulders', 'single', 'cable-shoulder-press', { hidden: true }],
+  [14, 'Жим у тренажері сидячи', 'shoulders', 'perHand', 'plate-shoulder-press', {
+    adjustments: () => [V4_L_GRIPS(), V3_SEAT()],
+  }],
+  [15, 'Ротація на прес', 'abs', 'single', 'ab-station', {
+    name: 'Прес',
+    exercises: [{ id: 'eq-15-a', name: 'Ротація на прес' }, { id: 'eq-15-b', name: 'Скручування на прес' }],
+  }],
+  [17, 'Віджимання в гравітроні', 'arms', 'single', 'assisted-dip', { rare: true }],
+  [18, 'Жим на трицепс', 'arms', 'single', 'triceps-press', {}],
+  [19, 'Згинання рук у блоці', 'arms', 'single', 'cable-curl', { rare: true }],
+  [20, 'Підтягування в гравітроні', 'arms', 'single', 'assisted-pullup', { rare: true }],
+  [21, 'Вертикальна тяга в силовому тренажері', 'back', 'perHand', 'lever-pulldown', {
+    adjustments: () => [V4_L_GRIPS(), V3_POS('roller', 'Притискний валік')],
+  }],
+  [22, 'Горизонтальна тяга у силовому тренажері', 'back', 'perHand', 'lever-row', {
+    adjustments: () => [V3_SEAT(), V3_THREE_GRIPS()],
+  }],
+  [23, 'Розгинання в блоці', 'back', 'single', 'cable-extension', { hidden: true }],
+  [24, 'Тяга в блоці', 'back', 'single', 'cable-pull', {}],
+  [25, 'Тяга вертикального блоку', 'back', 'single', 'lat-pulldown', {
+    adjustments: () => [V3_HANDLE(), V3_POS('roller', 'Притискний валік')],
+  }],
+  [26, 'Тяга горизонтального блоку', 'back', 'single', 'low-row', { adjustments: () => [V3_HANDLE()] }],
+];
+
+function seedV4() {
+  const list = SITE_V4.map(([no, siteName, group, weightMode, schemeId, sp]) => {
+    const id = `eq-${pad2(no)}`;
+    return {
+      id,
+      name: sp.name || siteName,
+      siteName,
+      siteNo: no,
+      group,
+      weightMode,
+      exercises: sp.exercises ? sp.exercises.map((x) => ({ ...x })) : [{ id: `${id}-a`, name: siteName }],
+      adjustments: sp.adjustments ? sp.adjustments() : [],
+      schemeId,
+      ...(sp.hidden ? { hidden: true } : {}),
+      ...(sp.rare ? { rare: true } : {}),
+      catalogVersion: 4,
+      updatedAt: 0,
+    };
+  });
+  for (const [slug, name] of DUMBBELLS_V3) {
+    list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, 4));
+  }
+  list.push(
+    extra('eq-bar', 'Турнік', 'bar', 'bodyweight', ['Підтягування'], 'pullup-bar', 4, [V4_BAR_GRIPS()]),
+    extra('eq-cardio', 'Кардіо', 'cardio', 'cardio', ['Бігова доріжка', 'Велотренажер', 'Еліпс'], 'cardio', 4),
+  );
+  return list;
+}
+
+// --- каталог версії 3: база для оновлення 3 → 5 ----------------------------------------
 // Не міняти: точна копія того, що засівала версія 3 (а не похідна від seedEquipment).
-// Наступна версія каталогу — так само зафіксуй тут копію версії 4.
 
 const V3_POS = (id, label) => ({ id, label, kind: 'positions', count: 5, approx: true });
 const V3_SEAT = () => V3_POS('seat', 'Висота сидіння');
@@ -467,7 +642,7 @@ function seedV3() {
   return list;
 }
 
-// --- каталог версії 2: база для оновлення 2 → 4 ----------------------------------------
+// --- каталог версії 2: база для оновлення 2 → 5 ----------------------------------------
 // Версія 2 = версія 3, але кардіо ще без схеми.
 function seedV2() {
   return seedV3().map((e) => (e.id === 'eq-cardio'

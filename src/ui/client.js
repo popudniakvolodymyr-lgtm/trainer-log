@@ -12,7 +12,7 @@
 
 import { h, mount, sheet } from './dom.js';
 import { GROUPS, today, formatDate } from '../core/model.js';
-import { menuEquipment } from '../core/catalog.js';
+import { menuEquipment, matchesSearch } from '../core/catalog.js';
 import { listSessions, recentEquipmentIds } from './log-data.js';
 import { sendButton, backupBanner } from './exchange.js';
 import { equipmentIcon } from '../schemes/index.js';
@@ -121,7 +121,7 @@ function equipmentMenu({ clientId, equipment: all, sessions, search, onLeave, da
     for (const g of groupSections) {
       let any = false;
       g.items.forEach((eq, i) => {
-        const hit = !q || `${eq.name} ${eq.siteName || ''} ${g.title}`.toLowerCase().includes(q);
+        const hit = matchesSearch(eq, q); // назва, назва з сайту, група: «штанг», «крос»
         g.el.querySelectorAll('.eq-btn')[i].hidden = !hit;
         if (hit) { any = true; shown++; }
       });
