@@ -2,7 +2,7 @@ window.STATE =
 {
   "version": 2,
   "slug": "trainer-log",
-  "dir": "2026-10-17-trainer-log",
+  "dir": "2026-10-17-trainer-log--wip",
   "title": "Журнал фітнес-тренера",
   "mode": "semi",
   "depth": "normal",
@@ -13,8 +13,8 @@ window.STATE =
   "skillDir": "C:/Антігравіті ресьорч/.claude/skills/autopilot",
   "baseCommit": "a3eeb4c",
   "startedAt": "2026-10-17T17:50:53+03:00",
-  "updatedAt": "2026-10-18T02:17:15+03:00",
-  "finishedAt": "2026-10-18T02:17:15+03:00",
+  "updatedAt": "2026-10-26T22:39:51+02:00",
+  "finishedAt": null,
   "stages": [
     {
       "id": "preflight",
@@ -25,52 +25,46 @@ window.STATE =
     {
       "id": "manifest",
       "status": "done",
-      "startedAt": "2026-10-18T01:53:40+03:00",
-      "finishedAt": "2026-10-18T01:53:47+03:00"
+      "startedAt": "2026-10-26T22:36:21+02:00",
+      "finishedAt": "2026-10-26T22:38:47+02:00"
     },
     {
       "id": "briefing",
       "status": "skipped",
-      "startedAt": "2026-10-18T01:53:45+03:00",
-      "finishedAt": "2026-10-18T01:53:45+03:00",
-      "note": "уточнено в діалозі"
+      "startedAt": "2026-10-26T22:38:50+02:00",
+      "finishedAt": "2026-10-26T22:38:50+02:00",
+      "note": "правки п'ятої черги уточнено в діалозі"
     },
     {
       "id": "spec",
       "status": "done",
-      "startedAt": "2026-10-18T01:53:47+03:00",
-      "finishedAt": "2026-10-18T01:54:11+03:00"
+      "startedAt": "2026-10-26T22:38:56+02:00",
+      "finishedAt": "2026-10-26T22:38:56+02:00"
     },
     {
       "id": "plan",
       "status": "done",
-      "startedAt": "2026-10-18T01:54:11+03:00",
-      "finishedAt": "2026-10-18T01:54:17+03:00"
+      "startedAt": "2026-10-26T22:38:58+02:00",
+      "finishedAt": "2026-10-26T22:39:48+02:00"
     },
     {
       "id": "build",
-      "status": "done",
-      "startedAt": "2026-10-18T01:54:17+03:00",
-      "finishedAt": "2026-10-18T02:11:38+03:00"
+      "status": "active",
+      "startedAt": "2026-10-26T22:39:49+02:00"
     },
     {
       "id": "review",
-      "status": "skipped",
-      "startedAt": "2026-10-18T02:11:37+03:00",
-      "finishedAt": "2026-10-18T02:11:37+03:00",
-      "note": "мала черга: точкове рев'ю T15 з перевіркою в браузері за всіма критеріями, T16 оглянуто на скріншоті"
+      "status": "pending"
     },
     {
       "id": "final",
-      "status": "done",
-      "startedAt": "2026-10-18T02:11:38+03:00",
-      "finishedAt": "2026-10-18T02:17:15+03:00"
+      "status": "pending"
     }
   ],
   "requirements": {
-    "total": 92,
+    "total": 96,
     "done": 92,
-    "inTicket": 0,
+    "inTicket": 4,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -647,10 +641,10 @@ window.STATE =
       "review": "да — видалення даних користувача",
       "model": "сильная",
       "status": "done",
-      "retries": 0,
-      "repairs": 0,
       "startedAt": "2026-10-18T01:54:19+03:00",
       "finishedAt": "2026-10-18T02:11:35+03:00",
+      "retries": 0,
+      "repairs": 0,
       "tests": {
         "passed": 228,
         "failed": 0
@@ -672,15 +666,99 @@ window.STATE =
       "review": "нет",
       "model": "сильная",
       "status": "done",
-      "retries": 0,
-      "repairs": 0,
       "startedAt": "2026-10-18T01:54:19+03:00",
       "finishedAt": "2026-10-18T01:58:54+03:00",
+      "retries": 0,
+      "repairs": 0,
       "tests": {
         "passed": 228,
         "failed": 0
       },
       "commit": "84a612c"
+    },
+    {
+      "id": "17",
+      "title": "Хват і смайлик у підході; «Штанга» і «Кросовер» у каталозі",
+      "requirements": [
+        "G44",
+        "G45",
+        "G46",
+        "G47"
+      ],
+      "blockedBy": [],
+      "wave": 14,
+      "zone": [
+        "src/core/model.js",
+        "src/core/catalog.js",
+        "src/core/chartdata.js",
+        "src/core/sync.js",
+        "src/ui/log-form.js",
+        "src/ui/log-data.js",
+        "src/ui/exercise.js",
+        "src/ui/today.js",
+        "src/ui/calendar.js",
+        "src/ui/client.js",
+        "src/ui/equipment.js",
+        "css/screens.css",
+        "test/model.test.js",
+        "test/catalog.test.js",
+        "test/migration.test.js",
+        "test/sync.test.js",
+        "test/chartdata.test.js",
+        "test/log-data.test.js",
+        "test/today.test.js",
+        "test/nav.test.js",
+        "test/role.test.js"
+      ],
+      "review": "да — формат підходу, міграція каталогу, обмін файлом (дані користувачів на телефонах)",
+      "model": "сильная",
+      "status": "in-progress",
+      "retries": 0,
+      "repairs": 0,
+      "startedAt": "2026-10-26T22:39:51+02:00"
+    },
+    {
+      "id": "18",
+      "title": "Схеми «Штанги» і значок штанги в меню",
+      "requirements": [
+        "G46"
+      ],
+      "blockedBy": [],
+      "wave": 14,
+      "zone": [
+        "src/schemes/barbell.js",
+        "src/schemes/registry.js",
+        "src/schemes/index.js",
+        "css/schemes.css",
+        "sw.js",
+        "test/schemes.test.js",
+        "test/schemes-barbell.test.js"
+      ],
+      "review": "нет — малюнки; оркестратор дивиться скріншоти",
+      "model": "сильная",
+      "status": "in-progress",
+      "retries": 0,
+      "repairs": 0,
+      "startedAt": "2026-10-26T22:39:51+02:00"
+    },
+    {
+      "id": "19",
+      "title": "Схема «Кросовера»",
+      "requirements": [
+        "G47"
+      ],
+      "blockedBy": [],
+      "wave": 14,
+      "zone": [
+        "src/schemes/upper.js",
+        "test/schemes-upper.test.js"
+      ],
+      "review": "нет — малюнок; оркестратор дивиться скріншоти",
+      "model": "сильная",
+      "status": "in-progress",
+      "retries": 0,
+      "repairs": 0,
+      "startedAt": "2026-10-26T22:39:51+02:00"
     },
     {
       "id": "F1",
@@ -785,10 +863,13 @@ window.STATE =
   },
   "additions": [],
   "coverage": {
-    "found": 4,
-    "fixed": 1,
+    "found": 2,
+    "fixed": 2,
     "deferred": 0,
-    "items": []
+    "items": [
+      "форма на минулу дату/редагування не перезаписує налаштування",
+      "Класична/Сумо — погоджений автором вибір, показується як хват"
+    ]
   },
   "concerns": [
     "src/store.js — немає автоматичного тесту сховища (лише ручна перевірка в Chrome)",
@@ -815,11 +896,7 @@ window.STATE =
     "src/ui/client.js:140,170 — подвійний натиск «Додати запис на цей день» відкриває дві панелі",
     "src/ui/exercise.js:98 — дата перевіряється двічі (app.js і exercise.js)"
   ],
-  "blind": {
-    "checked": 3,
-    "matched": 3,
-    "mismatches": []
-  },
+  "blind": null,
   "beats": [
     "2026-10-17T17:50:53+03:00",
     "2026-10-17T17:51:10+03:00",
@@ -967,9 +1044,22 @@ window.STATE =
     "2026-10-18T02:11:38+03:00",
     "2026-10-18T02:17:11+03:00",
     "2026-10-18T02:17:13+03:00",
-    "2026-10-18T02:17:15+03:00"
+    "2026-10-18T02:17:15+03:00",
+    "2026-10-26T22:36:21+02:00",
+    "2026-10-26T22:38:47+02:00",
+    "2026-10-26T22:38:50+02:00",
+    "2026-10-26T22:38:53+02:00",
+    "2026-10-26T22:38:56+02:00",
+    "2026-10-26T22:38:58+02:00",
+    "2026-10-26T22:39:00+02:00",
+    "2026-10-26T22:39:02+02:00",
+    "2026-10-26T22:39:11+02:00",
+    "2026-10-26T22:39:13+02:00",
+    "2026-10-26T22:39:48+02:00",
+    "2026-10-26T22:39:49+02:00",
+    "2026-10-26T22:39:51+02:00"
   ],
-  "rev": 148,
+  "rev": 162,
   "waiting": null,
   "waits": [
     {
@@ -2047,6 +2137,98 @@ window.STATE =
       "t": "2026-10-18T02:17:15+03:00",
       "k": "finish",
       "result": "Четверта черга: запис на минулу дату, кошик з підтвердженням, екран не стрибає, ручка-L на жимі сидячи"
+    },
+    {
+      "t": "2026-10-26T22:36:21+02:00",
+      "k": "reopen"
+    },
+    {
+      "t": "2026-10-26T22:38:47+02:00",
+      "k": "stage",
+      "id": "manifest",
+      "act": "done"
+    },
+    {
+      "t": "2026-10-26T22:38:50+02:00",
+      "k": "stage",
+      "id": "briefing",
+      "act": "skip",
+      "note": "правки п'ятої черги уточнено в діалозі"
+    },
+    {
+      "t": "2026-10-26T22:38:53+02:00",
+      "k": "gate",
+      "g": "G2",
+      "ok": true,
+      "found": 2,
+      "fixed": 2,
+      "deferred": 0
+    },
+    {
+      "t": "2026-10-26T22:38:56+02:00",
+      "k": "gate",
+      "g": "G1",
+      "ok": true,
+      "open": 0,
+      "total": 96
+    },
+    {
+      "t": "2026-10-26T22:38:56+02:00",
+      "k": "stage",
+      "id": "spec",
+      "act": "done"
+    },
+    {
+      "t": "2026-10-26T22:38:58+02:00",
+      "k": "stage",
+      "id": "plan",
+      "act": "start"
+    },
+    {
+      "t": "2026-10-26T22:39:00+02:00",
+      "k": "tickets",
+      "n": 22
+    },
+    {
+      "t": "2026-10-26T22:39:02+02:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": false,
+      "problems": 3
+    },
+    {
+      "t": "2026-10-26T22:39:11+02:00",
+      "k": "tickets",
+      "n": 22
+    },
+    {
+      "t": "2026-10-26T22:39:13+02:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-10-26T22:39:48+02:00",
+      "k": "stage",
+      "id": "plan",
+      "act": "done"
+    },
+    {
+      "t": "2026-10-26T22:39:49+02:00",
+      "k": "stage",
+      "id": "build",
+      "act": "start"
+    },
+    {
+      "t": "2026-10-26T22:39:51+02:00",
+      "k": "ticket",
+      "ids": [
+        "17",
+        "18",
+        "19"
+      ],
+      "act": "start"
     }
   ],
   "reqList": [
@@ -2509,28 +2691,49 @@ window.STATE =
       "id": "G43",
       "text": "«тут не правильно ручку намалював» (Жим сидячи, ручка-L)",
       "status": "done"
+    },
+    {
+      "id": "G44",
+      "text": "«так тут навпроти вправи досі не понятно яким хватом»; «напроти підхода нема інфи яка це ручка, десьс в самому підході має писатись»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G45",
+      "text": "«треба додати якусь шкалу на 5 смайликів як був підхід, легко чи тяжко»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G46",
+      "text": "«додай жим штанги від груді, і ще якихось вправ з штангою, станову там наприклад»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G47",
+      "text": "«треба ще додати кросовер»",
+      "status": "in-ticket"
     }
   ],
   "gates": {
+    "G2": {
+      "ok": true,
+      "at": "2026-10-26T22:38:53+02:00",
+      "found": 2,
+      "fixed": 2,
+      "deferred": 0
+    },
     "G1": {
       "ok": true,
-      "at": "2026-10-18T01:53:47+03:00",
+      "at": "2026-10-26T22:38:56+02:00",
       "open": 0,
-      "total": 92
+      "total": 96
     },
     "G3": {
       "ok": true,
-      "at": "2026-10-18T01:54:15+03:00",
+      "at": "2026-10-26T22:39:13+02:00",
       "problems": 0
-    },
-    "G4": {
-      "ok": true,
-      "at": "2026-10-18T02:17:11+03:00",
-      "checked": 3,
-      "matched": 3
     }
   },
-  "result": "Четверта черга: запис на минулу дату, кошик з підтвердженням, екран не стрибає, ручка-L на жимі сидячи",
+  "result": null,
   "report": [
     "У день, коли і тренер, і клієнт записали ту саму вправу, історія показує цю дату двома рядками (нічого не губиться)",
     "Сховище і операції над записами не мають автоматичних тестів — перевірені вручну в браузері",
