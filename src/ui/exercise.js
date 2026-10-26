@@ -12,7 +12,7 @@ import { renderScheme } from '../schemes/index.js';
 import { openSetForm, openSettingPicker } from './log-form.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
-  initialChoices, saveChoices,
+  formChoices, saveChoices,
 } from './log-data.js';
 
 const exHref = (clientId, equipmentId, exerciseId, date = null) =>
@@ -105,9 +105,23 @@ export async function renderExercise(container, ctx) {
   const logDate = params.date && params.date <= todayStr ? params.date : todayStr;
   // Свіжий список сесій на момент збереження: «Зберегти й додати ще» підставляє щойно записане.
   let current = sessions;
-  let currentValues = values;
-  const record = () => {
+  // Початковий вибір ручки / хвату: поточне налаштування клієнта, інакше — з останнього підходу до дати.
+  // Налаштування читаються зі сховища в момент відкриття форми (і зміни дати в ній), а не з values:
+  // схема зберігає вибір сама, без перемальовування екрана (F5).
+  const choicesAt = (date) => formChoices(store, equipment, { ...common, sessions: current, upTo: date });
+  let opening = false;
+  const record = async () => {
+    if (opening) return;
+    opening = true;
     const y = window.scrollY;
+    let chosen = {};
+    try {
+      chosen = await choicesAt(logDate);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      opening = false;
+    }
     openSetForm({
       weightMode,
       step,
@@ -115,11 +129,10 @@ export async function renderExercise(container, ctx) {
       date: logDate,
       initial: lastSet(current, { upTo: logDate }),
       initialFor: (date) => lastSet(current, { upTo: date }),
-      // Початковий вибір: поточне налаштування клієнта, інакше — з останнього підходу.
       choices,
       adjustments: equipment.adjustments || [],
-      chosen: initialChoices(equipment, currentValues, lastSet(current, { upTo: logDate })),
-      chosenFor: (date) => initialChoices(equipment, currentValues, lastSet(current, { upTo: date })),
+      chosen,
+      chosenFor: choicesAt,
       allowAgain: true,
       onSave: async (set, date) => {
         const day = date || todayStr;
@@ -128,7 +141,6 @@ export async function renderExercise(container, ctx) {
         // Минула дата — лише сам підхід.
         if (day === todayStr && set.adj) {
           await saveChoices(store, { ...common, adj: set.adj, by: role });
-          currentValues = await settingValues(store, client.id, exercise.id);
         }
         current = await listSessions(store, client.id, { exerciseId: exercise.id });
         await stay(y);

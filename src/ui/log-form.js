@@ -72,8 +72,9 @@ function segmented(label, options, value, onChange) {
  * як в initial (останній підхід клієнта на цьому тренажері). Правка старого підходу «Л/П»
  * (до перемикача) — у старій формі з двома полями, щоб нічого не загубилось.
  * Вибір у підході (P1): choices — регулювання-варіанти тренажера (ручка, хват, стійка), кожне — ряд
- * кнопок; chosen — початковий вибір {adjId: optionId} (новий підхід — initialChoices; правка — вибір
- * цього підходу, initial.adj); chosenFor(date) — вибір після зміни дати, якщо ряди ще не чіпали;
+ * кнопок; chosen — початковий вибір {adjId: optionId} (новий підхід — formChoices у момент відкриття;
+ * правка — вибір цього підходу, initial.adj); chosenFor(date) → вибір | Promise вибору — після зміни
+ * дати, якщо ряди ще не чіпали;
  * adjustments — усі регулювання тренажера (перевірка adj у validateSet). Повторний натиск знімає вибір.
  * «Як пройшов підхід» (P2): 5 смайликів (FEELS) з підписом вибраного; новий підхід — без вибору,
  * правка — смайлик цього підходу; повторний натиск знімає; після «Зберегти й додати ще» — знову без вибору.
@@ -166,6 +167,8 @@ export function openSetForm({
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   let chosen = { ...(isObj(givenChosen) ? givenChosen : (!isNew && given && isObj(given.adj) ? given.adj : {})) };
   let choicesTouched = false;
+  // chosenFor(date) може читати сховище: збереження дочікується вибору нової дати.
+  let pendingChoices = null;
   const choiceButtons = [];
   const paintChoices = () => {
     for (const { adjId, optId, btn } of choiceButtons) {
@@ -252,9 +255,12 @@ export function openSetForm({
       }
       // Вибір ручки / хвату — з тієї дати, якщо його ще не змінювали руками.
       if (date !== was && chosenFor && !choicesTouched) {
-        const next = chosenFor(date);
-        chosen = { ...(isObj(next) ? next : {}) };
-        paintChoices();
+        const asked = date;
+        pendingChoices = Promise.resolve(chosenFor(date)).then((next) => {
+          if (date !== asked || choicesTouched) return;
+          chosen = { ...(isObj(next) ? next : {}) };
+          paintChoices();
+        }).catch((err) => console.error(err));
       }
     });
     dateRow = h('div', { class: 'log-field' },
@@ -291,6 +297,10 @@ export function openSetForm({
 
   async function submit(again) {
     if (busy) return;
+    if (pendingChoices) {
+      busy = true;
+      try { await pendingChoices; } finally { busy = false; }
+    }
     const set = collect();
     if (!set) return;
     busy = true;

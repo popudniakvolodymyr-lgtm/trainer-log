@@ -84,17 +84,30 @@ export async function clearSetting(store, clientId, exerciseId, adjustmentId) {
 /**
  * Початковий вибір ручки / хвату / стійки у формі нового підходу: для кожного регулювання-варіанта
  * тренажера — поточне налаштування клієнта (values — settingValues цієї вправи), інакше — з останнього
- * підходу (last.adj), інакше нічого. Лише варіанти, що є на тренажері. → {[adjustmentId]: optionId}
+ * підходу (last.adj), інакше нічого. Лише варіанти, що є на тренажері. Налаштування, очищене на схемі
+ * («Очистити» пише value null), — нічого, без підстановки з підходу. → {[adjustmentId]: optionId}
  */
 export function initialChoices(equipment, values = {}, last = null) {
   const out = {};
+  const own = values || {};
   const fromSet = (last && last.adj && typeof last.adj === 'object') ? last.adj : {};
   for (const a of choiceAdjustments(equipment)) {
     const has = (v) => typeof v === 'string' && (a.options || []).some((o) => o && o.id === v);
-    const v = has((values || {})[a.id]) ? values[a.id] : has(fromSet[a.id]) ? fromSet[a.id] : null;
+    const cleared = Object.prototype.hasOwnProperty.call(own, a.id) && (own[a.id] === null || own[a.id] === '');
+    const v = has(own[a.id]) ? own[a.id] : !cleared && has(fromSet[a.id]) ? fromSet[a.id] : null;
     if (v) out[a.id] = v;
   }
   return out;
+}
+
+/**
+ * Початковий вибір форми нового підходу в момент її відкриття (F5): налаштування клієнта — зі сховища
+ * зараз, а не знімок з моменту малювання екрана (схема могла змінити чи очистити хват після нього);
+ * підхід — останній із sessions не пізніше upTo. → Promise<{[adjustmentId]: optionId}>
+ */
+export async function formChoices(store, equipment, { clientId, exerciseId, sessions = [], upTo = null }) {
+  const values = await settingValues(store, clientId, exerciseId);
+  return initialChoices(equipment, values, lastSet(sessions || [], { upTo }));
 }
 
 /**

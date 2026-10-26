@@ -135,6 +135,52 @@ test('saveChoices: вибір у підході стає налаштуванн�
   assert.equal(await saveChoices(store, { clientId: 'c1', equipmentId: 'eq-26', exerciseId: 'eq-26-a', adj: undefined, by: 'client' }), 0);
 });
 
+// --- F5: хват, вибраний на схемі, одразу у формі нового підходу (P1, G44) -----------------------------
+import { formChoices, settingValues } from '../src/ui/log-data.js';
+import { makeSetting } from '../src/schemes/values.js';
+
+const SEATED_PRESS = {
+  id: 'eq-14', name: 'Жим у тренажері сидячи',
+  adjustments: [
+    { id: 'seat', label: 'Висота сидіння', kind: 'positions', count: 5, approx: true },
+    { id: 'grip-pos', label: 'Хват', kind: 'options', options: [{ id: 'pos-1', label: 'Прямий' }, { id: 'pos-2', label: 'Під 90°' }] },
+  ],
+};
+const BENCH = {
+  id: 'eq-bb-bench', name: 'Жим штанги лежачи',
+  adjustments: [{ id: 'grip', label: 'Хват', kind: 'options', options: [
+    { id: 'narrow', label: 'Вузький' }, { id: 'normal', label: 'Звичайний' }, { id: 'wide', label: 'Широкий' }] }],
+};
+const press = { clientId: 'c1', equipmentId: 'eq-14', exerciseId: 'eq-14-a' };
+const bench = { clientId: 'c1', equipmentId: 'eq-bb-bench', exerciseId: 'eq-bb-bench-a' };
+// Те, що пише схема (src/schemes/index.js → makeSetting): value — варіант; «Очистити» — null.
+const schemePick = (store, who, adjustmentId, value) =>
+  store.put('settings', makeSetting({ ...who, adjustmentId, value, by: 'trainer' }));
+
+test('formChoices: хват, змінений на схемі вже після малювання екрана, — вибраний у формі нового підходу', async () => {
+  const store = settingsStore([]);
+  await schemePick(store, press, 'grip-pos', 'pos-1');
+  const sessions = [{ id: 's1', ...press, date: '2026-10-20', sets: [{ reps: 10, left: 20, right: 20, adj: { 'grip-pos': 'pos-1' } }] }];
+  const atRender = await settingValues(store, 'c1', 'eq-14-a');
+  assert.equal(atRender['grip-pos'], 'pos-1', 'екран намальовано з «Прямий»');
+  await schemePick(store, press, 'grip-pos', 'pos-2'); // на схемі «Під 90°», одразу «Записати підхід»
+  assert.deepEqual(await formChoices(store, SEATED_PRESS, { ...press, sessions, upTo: '2026-10-26' }), { 'grip-pos': 'pos-2' });
+  // штанга без жодного запису: вибрали «Широкий» на схемі — у формі «Широкий» без перезавантаження
+  await schemePick(store, bench, 'grip', 'wide');
+  assert.deepEqual(await formChoices(store, BENCH, { ...bench, sessions: [], upTo: '2026-10-26' }), { grip: 'wide' });
+});
+
+test('formChoices: «Очистити» на схемі — у формі для цього регулювання нічого, а не хват з останнього підходу', async () => {
+  const store = settingsStore([]);
+  await schemePick(store, press, 'grip-pos', 'pos-2');
+  const sessions = [{ id: 's1', ...press, date: '2026-10-20', sets: [{ reps: 10, left: 20, right: 20, adj: { 'grip-pos': 'pos-1' } }] }];
+  await schemePick(store, press, 'grip-pos', null);
+  assert.deepEqual(await formChoices(store, SEATED_PRESS, { ...press, sessions, upTo: '2026-10-26' }), {});
+  // налаштування ще ніколи не було — як і раніше, з останнього підходу
+  const fresh = settingsStore([]);
+  assert.deepEqual(await formChoices(fresh, SEATED_PRESS, { ...press, sessions, upTo: '2026-10-26' }), { 'grip-pos': 'pos-1' });
+});
+
 test('deleteSet м\'який: прибирає один підхід; останній — сесія deleted, а не зникає', async () => {
   const store = memoryStore([S('a', '2026-10-17', [{ reps: 10, weight: 40 }, { reps: 8, weight: 45 }])]);
   await deleteSet(store, store.rows.get('a'), 0);
