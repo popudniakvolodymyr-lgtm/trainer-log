@@ -76,7 +76,7 @@ function segmented(label, options, value, onChange) {
  * цього підходу, initial.adj); chosenFor(date) — вибір після зміни дати, якщо ряди ще не чіпали;
  * adjustments — усі регулювання тренажера (перевірка adj у validateSet). Повторний натиск знімає вибір.
  * «Як пройшов підхід» (P2): 5 смайликів (FEELS) з підписом вибраного; новий підхід — без вибору,
- * правка — смайлик цього підходу; повторний натиск знімає.
+ * правка — смайлик цього підходу; повторний натиск знімає; після «Зберегти й додати ще» — знову без вибору.
  */
 export function openSetForm({
   weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
@@ -299,6 +299,8 @@ export function openSetForm({
       if (date && date !== todayStr) toast(`Записано на ${formatDate(date)}`);
       else if (again) toast('Підхід записано');
       if (!again) handle.close();
+      // «Додати ще»: оцінку ставлять кожному підходу окремо — смайлик скинуто, решта лишається.
+      else { feel = null; paintFeel(); }
     } catch (err) {
       console.error(err);
       toast('Не вдалося зберегти. Спробуйте ще раз.');
