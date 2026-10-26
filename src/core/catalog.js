@@ -26,8 +26,10 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 1 — перший засів; 2 — правки (П1–П9); 3 — кардіо отримує схему «cardio» (Q8);
 // 4 — третя черга: №4/№8 «дві ноги / одна нога» (W2), №7 важіль + валік (W1), ручки-Г на №14/№21 (W4),
 //     турнік — схема й хват (W6);
-// 5 — п'ята черга: розділ «Штанга» (P3) і «Кросовер» (P4); решта тренажерів — без змін.
-export const CATALOG_VERSION = 5;
+// 5 — п'ята черга: розділ «Штанга» (P3) і «Кросовер» (P4); решта тренажерів — без змін;
+// 6 — шоста черга: уточнено в залі за фото — висота блока кросовера 23 позиції (S1), на №7 валік 6
+//     і важіль 7 (S2), точно, без ⚠; решта тренажерів — без змін.
+export const CATALOG_VERSION = 6;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -40,6 +42,8 @@ const handleAdjustment = () => ({
 
 // Кількість позицій — 5 «⚠ приблизно», поки не уточнено в залі (spec «Правки» П6).
 const positions = (id, label) => ({ id, label, kind: 'positions', count: 5, approx: true });
+// Кількість, перерахована в залі (фото в gym/my-photos/) — точно, без ⚠; 1 — найнижча позиція.
+const exact = (id, label, count) => ({ id, label, kind: 'positions', count });
 const seat = () => positions('seat', 'Висота сидіння');
 // Ручки буквою Г (W4): за горизонтальну частину — «Прямий», за вертикальну — «Під 90°».
 // id варіантів ті самі, що в «Позиції ручки» версій 2–3 (pos-1 / pos-2) — збережені значення не губляться.
@@ -90,8 +94,9 @@ const SITE = [
   [4, 'Жим ногами лежачи', 'legs', 'legs', { schemeId: 'leg-press' }],
   [5, 'Жим ногами сидячи', 'legs', 'single', { schemeId: 'seated-leg-press', hidden: true }],
   [6, 'Зведення ніг у тренажері', 'legs', 'single', { schemeId: 'hip-adduction' }],
+  // Диски за фото zhynannya-nih-dysk-2 (важіль, 7 отворів) і zhynannya-nih-dysk-1 (валік, 6 отворів).
   [7, 'Згинання ніг лежачи на тренажері', 'legs', 'single', {
-    schemeId: 'leg-curl', adjustments: () => [positions('lever', 'Важіль'), positions('roller', 'Валік')],
+    schemeId: 'leg-curl', adjustments: () => [exact('lever', 'Важіль', 7), exact('roller', 'Валік', 6)],
   }],
   [8, 'Присідання в тренажері «Гак-машина»', 'legs', 'legs', { schemeId: 'hack-squat' }],
   [9, 'Розведення ніг у тренажері', 'legs', 'single', { schemeId: 'hip-abduction' }],
@@ -141,7 +146,8 @@ const SITE = [
 
 // «Кросовер» (P4): один тренажер, шість вправ з перемикачем; у кожної вправи свій тип ваги — у зведеннях
 // і «Тязі одною рукою» окремо ліва і права, в інших одна вага. Крок 5 кг для всіх (блок зі шпилькою).
-// Висота блока — 5 позицій ⚠ (1 — найнижче, уточнити в залі); ручки — ті самі, що на блокових тягах.
+// Висота блока — 23 позиції за фото стійки krosover-vysota-23 (1 — найнижча, S1); ручки — ті самі,
+// що на блокових тягах.
 const CROSSOVER_STEP = 5;
 const CROSSOVER_EXERCISES = [
   ['Зведення рук у кросовері', 'perHand'],
@@ -162,7 +168,7 @@ function crossover() {
     group: 'chest',
     weightMode: 'single',
     exercises: CROSSOVER_EXERCISES.map(([name, weightMode], i) => ({ id: `${id}-${'abcdefgh'[i]}`, name, weightMode })),
-    adjustments: [positions('height', 'Висота блока'), handleAdjustment()],
+    adjustments: [exact('height', 'Висота блока', 23), handleAdjustment()],
     schemeId: 'crossover',
     step: CROSSOVER_STEP,
     catalogVersion: CATALOG_VERSION,
@@ -326,12 +332,17 @@ const byIdMap = (list) => new Map((list || []).map((x) => [x.id, x]));
  * Регулювання, яке тренер змінив: поле за полем — чого тренер не чіпав, береться з нового
  * каталогу; варіанти — так само, кожен окремо (перейменований тренером лишається його).
  * Змінився вид регулювання (позиції ↔ варіанти) — лишається тренерове як є.
+ * Кількість позицій і ⚠ (count, approx, unknown) — одне значення: «Кількість позицій» пише їх
+ * разом, тож тренер змінив хоч одне (і «5 точно» при 5 ⚠ у каталозі) — лишаються всі три його.
  */
+const COUNT_FIELDS = ['count', 'approx', 'unknown'];
 function mergeAdjustment(c, o, s) {
   if (c.kind !== o.kind || o.kind !== s.kind) return c;
   const out = { ...c };
+  const countByTrainer = COUNT_FIELDS.some((k) => !same(c[k], o[k]));
   for (const k of new Set([...Object.keys(o), ...Object.keys(s)])) {
     if (k === 'id' || k === 'options' || !same(c[k], o[k])) continue;
+    if (countByTrainer && COUNT_FIELDS.includes(k)) continue;
     if (s[k] === undefined) delete out[k];
     else out[k] = s[k];
   }
@@ -385,10 +396,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV2 = byIdMap(seedV2());
   const seedsV3 = byIdMap(seedV3());
   const seedsV4 = byIdMap(seedV4());
+  const seedsV5 = byIdMap(seedV5());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 4) return seedsV4;
+    if (v >= 5) return seedsV5;
+    if (v === 4) return seedsV4;
     if (v === 3) return seedsV3;
     return v === 2 ? seedsV2 : seedsV1;
   };
@@ -443,9 +456,58 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   return changed;
 }
 
-// --- каталог версії 4: база для оновлення 4 → 5 ----------------------------------------
+// --- каталог версії 5: база для оновлення 5 → 6 ----------------------------------------
+// Не міняти: точна копія того, що засівала версія 5 (а не похідна від seedEquipment) —
+// версія 4 + «Кросовер» (висота 5 ⚠) і «Штанга»; №7 — важіль і валік по 5 ⚠.
+// Наступна версія каталогу — так само зафіксуй тут копію версії 6.
+
+const CROSSOVER_V5_EXERCISES = [
+  ['Зведення рук у кросовері', 'perHand'], ['Зведення рук знизу вгору', 'perHand'],
+  ['Тяга каната до обличчя', 'single'], ['Розгинання на трицепс', 'single'],
+  ['Згинання на біцепс', 'single'], ['Тяга одною рукою', 'perHand'],
+];
+const V5_BARBELL_GRIPS = () => ({
+  id: 'grip', label: 'Хват', kind: 'options',
+  options: [{ id: 'narrow', label: 'Вузький' }, { id: 'normal', label: 'Звичайний' }, { id: 'wide', label: 'Широкий' }],
+});
+const V5_STANCE = () => ({
+  id: 'stance', label: 'Стійка', kind: 'options',
+  options: [{ id: 'classic', label: 'Класична' }, { id: 'sumo', label: 'Сумо' }],
+});
+const BARBELL_V5 = [
+  ['bench', 'Жим штанги лежачи', V5_BARBELL_GRIPS], ['incline', 'Жим штанги на похилій лаві', V5_BARBELL_GRIPS],
+  ['deadlift', 'Станова тяга', V5_STANCE], ['romanian', 'Румунська тяга'], ['squat', 'Присідання зі штангою'],
+  ['row', 'Тяга штанги в нахилі'], ['ohp', 'Жим штанги стоячи'], ['curl', 'Біцепс зі штангою'],
+  ['skull', 'Французький жим лежачи'], ['hip-thrust', 'Ягідний міст зі штангою'],
+];
+
+function seedV5() {
+  const v4 = seedV4().map((e) => ({ ...e, catalogVersion: 5 }));
+  const crossoverV5 = {
+    id: 'eq-crossover',
+    name: 'Кросовер',
+    siteName: null,
+    siteNo: null,
+    group: 'chest',
+    weightMode: 'single',
+    exercises: CROSSOVER_V5_EXERCISES.map(([name, weightMode], i) => ({ id: `eq-crossover-${'abcdef'[i]}`, name, weightMode })),
+    adjustments: [V3_POS('height', 'Висота блока'), V3_HANDLE()],
+    schemeId: 'crossover',
+    step: 5,
+    catalogVersion: 5,
+    updatedAt: 0,
+  };
+  const barbell = BARBELL_V5.map(([slug, name, adjustment]) => extra(`eq-bb-${slug}`, name, 'barbell', 'single',
+    [name], `bb-${slug}`, 5, adjustment ? [adjustment()] : [], 2.5));
+  // Порядок версії 5: тренажери сайту, кросовер, гантелі, штанга, турнік і кардіо.
+  const site = v4.filter((e) => e.siteNo !== null);
+  const dumbbells = v4.filter((e) => e.group === 'dumbbells');
+  const rest = v4.filter((e) => e.siteNo === null && e.group !== 'dumbbells');
+  return [...site, crossoverV5, ...dumbbells, ...barbell, ...rest];
+}
+
+// --- каталог версії 4: база для оновлення 4 → 6 ----------------------------------------
 // Не міняти: точна копія того, що засівала версія 4 (а не похідна від seedEquipment).
-// Наступна версія каталогу — так само зафіксуй тут копію версії 5.
 
 const V4_L_GRIPS = () => ({
   id: 'grip-pos', label: 'Хват', kind: 'options',
@@ -532,7 +594,7 @@ function seedV4() {
   return list;
 }
 
-// --- каталог версії 3: база для оновлення 3 → 5 ----------------------------------------
+// --- каталог версії 3: база для оновлення 3 → 6 ----------------------------------------
 // Не міняти: точна копія того, що засівала версія 3 (а не похідна від seedEquipment).
 
 const V3_POS = (id, label) => ({ id, label, kind: 'positions', count: 5, approx: true });
@@ -642,7 +704,7 @@ function seedV3() {
   return list;
 }
 
-// --- каталог версії 2: база для оновлення 2 → 5 ----------------------------------------
+// --- каталог версії 2: база для оновлення 2 → 6 ----------------------------------------
 // Версія 2 = версія 3, але кардіо ще без схеми.
 function seedV2() {
   return seedV3().map((e) => (e.id === 'eq-cardio'

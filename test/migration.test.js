@@ -465,7 +465,7 @@ test('v4 → v5: змінене тренером, його власні трен
   assert.deepEqual(byId['eq-25'].adjustments.map((a) => a.id), ['handle', 'roller', 'adj-mine']);
   assert.equal(byId['eq-03'].hidden, true);
   assert.deepEqual(byId['eq-03'].exercises.map((x) => x.id), ['eq-03-a', 'eq-03-b', 'eq-03-x']);
-  for (const id of NEW5) assert.ok(byId[id] && byId[id].catalogVersion === 5, `${id} додано і в телефон зі змінами тренера`);
+  for (const id of NEW5) assert.ok(byId[id] && byId[id].catalogVersion === CATALOG_VERSION, `${id} додано і в телефон зі змінами тренера`);
   for (const id of NEW5) assert.deepEqual(byId[id], SEED[id], id);
   for (const e of Object.values(byId)) if (!e.custom) assert.equal(e.catalogVersion, CATALOG_VERSION, e.id);
 });
@@ -477,4 +477,155 @@ test('v4 → v5: обмін з телефоном на v4 не відкочує 
   // новий телефон шле каталог старому: для нього «Штанга» і «Кросовер» — просто нові записи
   const old = mergeEntities(V4(), migrated);
   for (const id of NEW5) assert.ok(old.merged.some((e) => e.id === id), id);
+});
+
+// --- версія 5 → 6: 23 позиції кросовера, 6 і 7 на №7 (spec «Правки, шоста черга» S1, S2) ---------
+// Запис v5 — як його засівала версія 5: версія 4 + «Кросовер» і «Штанга» (не з коду під тестом).
+const CROSS_EX5 = [['Зведення рук у кросовері', 'perHand'], ['Зведення рук знизу вгору', 'perHand'],
+  ['Тяга каната до обличчя', 'single'], ['Розгинання на трицепс', 'single'], ['Згинання на біцепс', 'single'],
+  ['Тяга одною рукою', 'perHand']];
+const GRIP5 = { id: 'grip', label: 'Хват', kind: 'options',
+  options: [{ id: 'narrow', label: 'Вузький' }, { id: 'normal', label: 'Звичайний' }, { id: 'wide', label: 'Широкий' }] };
+const STANCE5 = { id: 'stance', label: 'Стійка', kind: 'options',
+  options: [{ id: 'classic', label: 'Класична' }, { id: 'sumo', label: 'Сумо' }] };
+const BB5 = [['bench', 'Жим штанги лежачи', GRIP5], ['incline', 'Жим штанги на похилій лаві', GRIP5],
+  ['deadlift', 'Станова тяга', STANCE5], ['romanian', 'Румунська тяга'], ['squat', 'Присідання зі штангою'],
+  ['row', 'Тяга штанги в нахилі'], ['ohp', 'Жим штанги стоячи'], ['curl', 'Біцепс зі штангою'],
+  ['skull', 'Французький жим лежачи'], ['hip-thrust', 'Ягідний міст зі штангою']];
+const free5 = (id, name, group, weightMode, exercises, adjustments, schemeId, step) => ({
+  id, name, siteName: null, siteNo: null, group, weightMode, exercises, adjustments, schemeId, step,
+  catalogVersion: 5, updatedAt: 0,
+});
+const V5 = () => [
+  ...V4().map((e) => ({ ...e, catalogVersion: 5 })),
+  free5('eq-crossover', 'Кросовер', 'chest', 'single',
+    CROSS_EX5.map(([name, weightMode], i) => ({ id: `eq-crossover-${'abcdef'[i]}`, name, weightMode })),
+    [pos5('height', 'Висота блока'), HANDLE_V1], 'crossover', 5),
+  ...BB5.map(([slug, name, adj]) => free5(`eq-bb-${slug}`, name, 'barbell', 'single',
+    [{ id: `eq-bb-${slug}-a`, name }], adj ? [adj] : [], `bb-${slug}`, 2.5)),
+].map((e) => JSON.parse(JSON.stringify(e)));
+// Очікування — зі spec S1, S2: 1 — найнижча позиція, точно, без ⚠.
+const HEIGHT6 = { id: 'height', label: 'Висота блока', kind: 'positions', count: 23 };
+const LEG_CURL6 = [
+  { id: 'lever', label: 'Важіль', kind: 'positions', count: 7 },
+  { id: 'roller', label: 'Валік', kind: 'positions', count: 6 },
+];
+
+test('v5 → v6: незмінене тренером — точно як новий каталог (23 висоти, валік 6, важіль 7 без ⚠); повторно — нічого', () => {
+  const { changed, byId } = apply(V5());
+  assert.equal(CATALOG_VERSION, 6);
+  assert.deepEqual(byId['eq-crossover'].adjustments[0], HEIGHT6);
+  assert.deepEqual(byId['eq-crossover'].adjustments[1], HANDLE_V1, 'ручка кросовера — без змін');
+  assert.deepEqual(byId['eq-07'].adjustments, LEG_CURL6);
+  for (const id of Object.keys(SEED)) assert.deepEqual(byId[id], SEED[id], id);
+  assert.equal(changed.length, Object.keys(SEED).length, 'усі тренажери каталогу позначено новою версією');
+  assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
+});
+
+test('v5 → v6: змінене тренером лишається, його власне — не чіпається; записи й налаштування на місці', () => {
+  const v5 = Object.fromEntries(V5().map((e) => [e.id, e]));
+  const [lever, roller] = v5['eq-07'].adjustments;
+  const [height, handle] = v5['eq-crossover'].adjustments;
+  const own = {
+    id: '3f2a9c1e-0000-4000-8000-000000000002', name: 'Смітт', siteName: null, siteNo: null, group: 'legs',
+    weightMode: 'single', exercises: [{ id: 'own-a', name: 'Присідання в Сміті' }],
+    adjustments: [{ id: 'adj-own', label: 'Гриф', kind: 'positions', count: 5, approx: true }], schemeId: null,
+    custom: true, updatedAt: 4000,
+  };
+  const list = [
+    ...Object.values({
+      ...v5,
+      // тренер сам уточнив важіль (8, без ⚠) і перейменував валік на №7
+      'eq-07': { ...v5['eq-07'], updatedAt: 3100,
+        adjustments: [{ ...lever, count: 8, approx: false }, { ...roller, label: 'Мій валик' }] },
+      // тренер перейменував кросовер, висоту блока і додав своє регулювання
+      'eq-crossover': { ...v5['eq-crossover'], name: 'Кросовер (мій)', updatedAt: 3200,
+        adjustments: [{ ...height, label: 'Висота' }, handle, { id: 'adj-mine', label: 'Лава', kind: 'positions', count: 3 }] },
+    }),
+    own,
+  ];
+  const data = {
+    sessions: [
+      { id: 's1', clientId: 'c1', equipmentId: 'eq-crossover', exerciseId: 'eq-crossover-a', date: '2026-10-25',
+        sets: [{ reps: 12, left: 10, right: 10, adj: { handle: 'd-handle' }, feel: 3 }], updatedAt: 9 },
+      { id: 's2', clientId: 'c1', equipmentId: 'eq-07', exerciseId: 'eq-07-a', date: '2026-10-26',
+        sets: [{ reps: 10, weight: 35 }], updatedAt: 9 },
+    ],
+    settings: [setting('eq-crossover', 'eq-crossover-a', 'height', 5), setting('eq-07', 'eq-07-a', 'roller', 5),
+      setting('eq-07', 'eq-07-a', 'lever', 2)],
+  };
+  const before = JSON.stringify(data);
+  const { changed, byId } = apply(list, data);
+  assert.equal(JSON.stringify(data), before, 'записи й налаштування функція не чіпає');
+  assert.ok(!changed.some((e) => e.id === own.id), 'свій тренажер тренера не чіпається');
+  assert.deepEqual(byId[own.id], own);
+
+  const a7 = Object.fromEntries(byId['eq-07'].adjustments.map((a) => [a.id, a]));
+  assert.deepEqual(Object.keys(a7), ['lever', 'roller']);
+  assert.equal(a7.lever.count, 8, 'кількість, уточнена тренером, лишається');
+  assert.equal(a7.lever.approx, false);
+  assert.equal(a7.roller.label, 'Мій валик', 'назва тренера лишається');
+  assert.equal(a7.roller.count, 6, 'кількість, якої тренер не чіпав, — з каталогу');
+  assert.ok(!a7.roller.approx, 'позначка ⚠ знята каталогом');
+  assert.equal(byId['eq-07'].updatedAt, 3100);
+
+  const c = byId['eq-crossover'];
+  assert.equal(c.name, 'Кросовер (мій)');
+  assert.equal(c.updatedAt, 3200);
+  assert.deepEqual(c.adjustments.map((a) => a.id), ['height', 'handle', 'adj-mine']);
+  assert.deepEqual(c.adjustments[0], { ...HEIGHT6, label: 'Висота' });
+  assert.deepEqual(c.exercises, SEED['eq-crossover'].exercises);
+
+  // збережені значення 1…5 лишаються в межах нових позицій
+  for (const s of data.settings) {
+    const adj = byId[s.equipmentId].adjustments.find((a) => a.id === s.adjustmentId);
+    assert.ok(adj && s.value >= 1 && s.value <= adj.count, s.id);
+  }
+  for (const e of Object.values(byId)) if (!e.custom) assert.equal(e.catalogVersion, CATALOG_VERSION, e.id);
+  assert.deepEqual(upgradeEquipment(Object.values(byId), data), [], 'повторно — нічого');
+});
+
+test('v5 → v6: кількість, підтверджену тренером («5 точно» — approx:false, unknown:false), каталог не перекриває', () => {
+  const v5 = Object.fromEntries(V5().map((e) => [e.id, e]));
+  const [lever, roller] = v5['eq-07'].adjustments;
+  const [height, handle] = v5['eq-crossover'].adjustments;
+  // так записує «Кількість позицій» на екрані тренажера: count разом з approx:false, unknown:false
+  const confirmed = (a) => ({ ...a, count: 5, approx: false, unknown: false });
+  const list = Object.values({
+    ...v5,
+    'eq-07': { ...v5['eq-07'], updatedAt: 3300, adjustments: [confirmed(lever), roller] },
+    'eq-crossover': { ...v5['eq-crossover'], updatedAt: 3400, adjustments: [confirmed(height), handle] },
+  });
+  const data = { sessions: [], settings: [setting('eq-07', 'eq-07-a', 'lever', 5)] };
+  const { byId } = apply(list, data);
+  const a7 = Object.fromEntries(byId['eq-07'].adjustments.map((a) => [a.id, a]));
+  assert.deepEqual(a7.lever, { id: 'lever', label: 'Важіль', kind: 'positions', count: 5, approx: false, unknown: false });
+  assert.deepEqual(a7.roller, LEG_CURL6[1], 'валік, якого тренер не чіпав, — з каталогу');
+  assert.deepEqual(byId['eq-crossover'].adjustments[0],
+    { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: false, unknown: false });
+  assert.deepEqual(upgradeEquipment(Object.values(byId), data), [], 'повторно — нічого');
+});
+
+test('v5 → v6: обмін з телефоном на v5 не відкочує уточнені позиції', () => {
+  const migrated = Object.values(apply(V5()).byId);
+  const r = mergeEntities(migrated, V5());
+  assert.equal(r.changed.length, 0, 'рівний час — лишається оновлене');
+  const after = Object.fromEntries(r.merged.map((e) => [e.id, e]));
+  assert.deepEqual(after['eq-crossover'].adjustments[0], HEIGHT6);
+  assert.deepEqual(after['eq-07'].adjustments, LEG_CURL6);
+  const old = mergeEntities(V5(), migrated);
+  assert.ok(old.merged.some((e) => e.id === 'eq-crossover'));
+});
+
+test('v1…v4 → v6: старі телефони одразу доходять до нової версії', () => {
+  for (const [name, list] of [['v2', V2()], ['v3', V3()], ['v4', V4()]]) {
+    const { byId } = apply(list);
+    assert.deepEqual(byId['eq-crossover'].adjustments[0], HEIGHT6, name);
+    assert.deepEqual(byId['eq-07'].adjustments, LEG_CURL6, name);
+    for (const id of Object.keys(SEED)) assert.deepEqual(byId[id], SEED[id], `${name} ${id}`);
+    assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], `${name}: повторно — нічого`);
+  }
+  const v1 = apply(V1()).byId;
+  assert.deepEqual(v1['eq-crossover'], SEED['eq-crossover']);
+  assert.deepEqual(v1['eq-07'].adjustments, LEG_CURL6);
 });

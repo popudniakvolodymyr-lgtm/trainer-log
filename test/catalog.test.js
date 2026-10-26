@@ -61,8 +61,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з п\'ять�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar']);
 });
 
-test('CATALOG_VERSION — 5, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 5);
+test('CATALOG_VERSION — 6, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 6);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -161,10 +161,10 @@ test('№21 і №14 — хват ручки-Г «Прямий» / «Під 90°
   }
 });
 
-test('№7 — «Важіль» і «Валік», по 5 позицій ⚠ (W1)', () => {
+test('№7 — «Важіль» 7 і «Валік» 6 позицій, точно, без ⚠ (W1, S2: фото дисків у залі)', () => {
   assert.deepEqual(seed()['eq-07'].adjustments, [
-    { id: 'lever', label: 'Важіль', kind: 'positions', count: 5, approx: true },
-    { id: 'roller', label: 'Валік', kind: 'positions', count: 5, approx: true },
+    { id: 'lever', label: 'Важіль', kind: 'positions', count: 7 },
+    { id: 'roller', label: 'Валік', kind: 'positions', count: 6 },
   ]);
 });
 
@@ -210,11 +210,18 @@ test('регулювання за списком П3/П6: №2, 25, 26, 12, 14, 
   const a10 = Object.values(adjOf(10)).map((a) => a.label.toLowerCase());
   assert.equal(a10.length, 3);
   assert.ok(a10.some((l) => l.includes('валік')) && a10.some((l) => l.includes('нахил')) && a10.some((l) => l.includes('спинка')));
+  // Уточнено в залі (spec «Правки, шоста черга» S1, S2) — точно, без ⚠; решта — 5 ⚠.
+  const exact = { 'eq-crossover:height': 23, 'eq-07:lever': 7, 'eq-07:roller': 6 };
   for (const eq of seedEquipment()) {
     for (const a of eq.adjustments) {
-      if (a.kind === 'positions') {
-        assert.equal(a.count, 5, `${eq.id}:${a.id}`);
-        assert.equal(a.approx, true, `${eq.id}:${a.id} без ⚠`);
+      if (a.kind !== 'positions') continue;
+      const key = `${eq.id}:${a.id}`;
+      if (key in exact) {
+        assert.equal(a.count, exact[key], key);
+        assert.ok(!('approx' in a) && !a.unknown, `${key} — без ⚠`);
+      } else {
+        assert.equal(a.count, 5, key);
+        assert.equal(a.approx, true, `${key} без ⚠`);
       }
     }
   }
@@ -342,7 +349,7 @@ test('«Штанга»: хват на жимах лежачи і на похил
   }
 });
 
-test('«Кросовер» — у «Груди», 6 вправ з власним типом ваги, крок 5 кг, висота блока ⚠ і ручка', () => {
+test('«Кросовер» — у «Груди», 6 вправ з власним типом ваги, крок 5 кг, висота блока 23 і ручка', () => {
   const eq = seed()['eq-crossover'];
   assert.ok(eq);
   assert.equal(eq.name, 'Кросовер');
@@ -358,7 +365,8 @@ test('«Кросовер» — у «Груди», 6 вправ з власним
     ['eq-crossover-e', 'Згинання на біцепс', 'single'],
     ['eq-crossover-f', 'Тяга одною рукою', 'perHand'],
   ]);
-  assert.deepEqual(eq.adjustments[0], { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true });
+  // S1: 23 позиції за фото стійки, точно (без ⚠); 1 — найнижча.
+  assert.deepEqual(eq.adjustments[0], { id: 'height', label: 'Висота блока', kind: 'positions', count: 23 });
   assert.equal(eq.adjustments.length, 2);
   assert.deepEqual({ ...eq.adjustments[1], options: [...eq.adjustments[1].options] },
     { ...HANDLE_ADJUSTMENT, options: [...HANDLE_ADJUSTMENT.options] }, 'ручки — той самий набір, що на блокових тягах');
