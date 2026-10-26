@@ -3,9 +3,10 @@
 //   { id, ADJUSTMENTS, HINTS, art({exerciseId, mini}) → SVG, MARKERS: (exerciseId) → {[adjId]: {x, y}}, PICKERS? }
 // На малюнку лише тренажер і людина; мітки регулювань домальовує renderScheme за MARKERS.
 // Без регулювань: leg-press, seated-leg-press, hip-adduction, hip-abduction, hack-squat.
-// З регулюваннями (позиції 1…5, ⚠ приблизно): leg-curl (важіль — диск на осі, валік — диск біля валика),
+// З регулюваннями: leg-curl — диски-«краплі» за фото залу (важіль — на осі, 7 отворів; валік — на кінці важеля, 6),
 // leg-extension (валік — нижній диск, нахил — верхній диск важеля, спинка — повзун на трубі під сидінням).
-// Вікна вибору: диск з отворами 1…5 по колу і жовтим фіксатором на вибраному (holeDisk), спинка — труба з поділками.
+// Вікна вибору: leg-curl — свій диск-«крапля» крупно, отвори 1…N по дузі, штифт з жовтим фіксатором у вибраному;
+// leg-extension — диск з отворами по колу і жовтим фіксатором на вибраному, спинка — труба з поділками.
 //
 // Малюємо невеликим «3D»: світ у сантиметрах (X — уперед/вздовж тренажера, Y — угору, Z — убік),
 // ортографічна камера з поворотом (yaw) і нахилом згори (pitch), грані й деталі сортуються за глибиною.
@@ -708,20 +709,123 @@ const hackSquat = artModule({
 
 // ======================================================================
 // 6. Згинання ніг лежачи (eq-07, leg-curl), за фото Impulse prone leg curl: стійка з вагою біля голови,
-// рівна лава (одна подушка), ручки під грудьми; біля колін — диск з отворами на осі важеля («Важіль»),
-// на кінці важеля — кільце з отворами біля валика («Валік»). Позиції по колу — у PICKERS.
+// рівна лава (одна подушка), ручки під грудьми. Обидва регулювання — диски-«краплі» з отворами по дузі
+// (фото zhynannya-nih-dysk-1.png — «Валік», zhynannya-nih-dysk-2.png — «Важіль»): кругла частина з віссю,
+// по її краю отвори 1…N (1 — найнижчий), між ними й віссю — дугова проріз з болтом-упором, у вибраному — штифт.
+// «Важіль» — на осі важеля біля колін; «Валік» — на кінці важеля, вістрям до осі валика.
+// Малюнок і вікно вибору — з одного боку (голова праворуч): отвори дивляться до стоп, вістря — до голови.
 // ======================================================================
 const LC_HINTS = {
   lever: { first: 'найнижче', last: 'найвище' },
   roller: { first: 'найнижче', last: 'найвище' },
 };
-// Кут відхилення від горизонталі: позиція k → −56°…+56° (плюс — вище).
-const curlAngle = (k, n) => (k - (n + 1) / 2) * (112 / Math.max(n - 1, 1));
-const curlHoles = (n = 5) => Array.from({ length: n }, (_, i) => 180 - curlAngle(i + 1, n));
+/**
+ * Форма дисків у радіусах круглої частини: tip — куди вістря (градуси: 0 — до голови, 90 — угору),
+ * L — від осі до центру вістря, rt — радіус вістря; corner — у диска важеля пряма верхня кромка
+ * сходиться з колом гострим кутом над отвором N (як на фото); mid — середина дуги отворів.
+ */
+const CURL_PLATES = {
+  roller: { tip: 46, L: 1.5, rt: 0.34, mid: 186 },
+  lever: { tip: 6, L: 1.3, rt: 0.42, mid: 184, corner: true },
+};
+const CURL_COUNTS = { roller: 6, lever: 7 }; // скільки отворів на малюнку тренажера (як у залі)
+const HOLE_RING = 0.78; // радіус дуги отворів
+const HOLE_R = 0.095; // радіус отвору
+const SLOT_RING = 0.47; // радіус дугової прорізі
+const SLOT_W = 0.13; // її ширина
+const polar = (deg, l) => [Math.cos(rad(deg)) * l, Math.sin(rad(deg)) * l];
+/** Крок між отворами (градуси): не більше 20°, усі N вміщаються в ~120° дуги. */
+const curlStep = (n) => Math.min(20, 120 / Math.max(n - 1, 1));
+/** Кут отвору k з n: 1 — найнижчий (унизу дуги), n — найвищий. */
+const curlHole = (spec, k, n) => spec.mid + ((n - 1) / 2 - (k - 1)) * curlStep(n);
+
+/** Контур «краплі» (у радіусах, y — угору): дуга круглої частини, дотичні до вістря, вістря. */
+function dropOutline(spec, n) {
+  const { tip, L, rt } = spec;
+  const phi = (Math.acos(Math.min(1, (1 - rt) / L)) * 180) / Math.PI;
+  const T = polar(tip, L);
+  const a0 = spec.corner ? curlHole(spec, n, n) - curlStep(n) * 0.95 : tip + phi;
+  const out = [];
+  const arc = (c, r, from, to) => {
+    const k = Math.max(2, Math.ceil(Math.abs(to - from) / 6));
+    for (let i = 0; i <= k; i++) {
+      const [x, y] = polar(from + ((to - from) * i) / k, r);
+      out.push([c[0] + x, c[1] + y]);
+    }
+  };
+  arc([0, 0], 1, a0, tip + 360 - phi);
+  arc(T, rt, tip - phi, spec.corner ? tip + 90 : tip + phi);
+  return out;
+}
+
+/** Дугова проріз (у радіусах): смуга шириною SLOT_W навколо осі з круглими кінцями, трохи коротша за дугу отворів. */
+function slotOutline(spec, n) {
+  const a0 = curlHole(spec, n, n) + curlStep(n) * 0.35;
+  const a1 = curlHole(spec, 1, n) - curlStep(n) * 0.35;
+  const out = [];
+  const k = Math.max(4, Math.ceil((a1 - a0) / 5));
+  const along = (r, rev) => {
+    for (let i = 0; i <= k; i++) out.push(polar(a0 + ((a1 - a0) * (rev ? k - i : i)) / k, r));
+  };
+  const cap = (deg, from) => {
+    const c = polar(deg, SLOT_RING);
+    for (let i = 1; i < 8; i++) {
+      const [x, y] = polar(from + (180 * i) / 8, SLOT_W / 2);
+      out.push([c[0] + x, c[1] + y]);
+    }
+  };
+  along(SLOT_RING + SLOT_W / 2, false);
+  cap(a1, a1);
+  along(SLOT_RING - SLOT_W / 2, true);
+  cap(a0, a0 + 180);
+  return out;
+}
+
+/**
+ * Диск-«крапля» на малюнку тренажера: у площині XY лицем до +Z, вісь у c, r — радіус круглої частини (см).
+ * pin — номер отвору зі штифтом (прикраса: art не залежить від значень клієнта).
+ * → точка для мітки: на суцільній частині між віссю й вістрям, щоб дуга отворів лишалась видно.
+ */
+function dropPlate3(S, c, r, which, { pin = 0, t = 1.6, dz = 0 } = {}) {
+  const spec = CURL_PLATES[which];
+  const n = CURL_COUNTS[which];
+  const face = add(c, [0, 0, t / 2]);
+  const back = sub(c, [0, 0, t / 2]);
+  const at = (o, [x, y]) => add(o, [x * r, y * r, 0]);
+  const outline = dropOutline(spec, n);
+  const edge = shade(P.frame, -0.62);
+  push(S, outline.map((p) => [at(face, p), S.mini ? 1 : 0]), face, (V) => {
+    const poly = (o, pts) => path(pts.map((p) => V.xy(at(o, p))));
+    const disc = (p, k) => path(ring3(at(face, p), [0, 0, 1], k * r, 18).map(V.xy));
+    const sw = S.mini ? 2.2 : 1.1;
+    let out = el('path', { d: poly(back, outline), fill: edge, stroke: edge, 'stroke-width': sw, 'stroke-linejoin': 'round' });
+    out += el('path', {
+      d: poly(face, outline), fill: faceColor(S, shade(P.frame, 0.12), [0, 0, 1]), stroke: edge, 'stroke-width': sw, 'stroke-linejoin': 'round',
+    });
+    if (S.mini) return out;
+    const through = '#c9d1d3'; // крізь отвори видно світле
+    out += el('path', { d: poly(face, slotOutline(spec, n)), fill: through, stroke: edge, 'stroke-width': 1 });
+    const bolt = pin ? curlHole(spec, pin, n) : spec.mid;
+    out += el('path', { d: disc(polar(bolt, SLOT_RING), 0.05), fill: P.metal, stroke: edge, 'stroke-width': 0.8 });
+    for (let k = 1; k <= n; k++) {
+      const p = polar(curlHole(spec, k, n), HOLE_RING);
+      out += el('path', { d: disc(p, HOLE_R * 1.25), fill: through, stroke: edge, 'stroke-width': 1 });
+      if (k === pin) {
+        out += el('path', { d: disc(p, HOLE_R * 1.45), fill: P.metal, stroke: edge, 'stroke-width': 0.8 })
+          + el('path', { d: disc(p, HOLE_R * 0.95), fill: P.yellow, stroke: '#7a5c00', 'stroke-width': 0.8 });
+      }
+    }
+    if (which === 'roller') out += el('path', { d: disc(polar(spec.tip, spec.L), 0.13), fill: P.metal, stroke: edge, 'stroke-width': 1 }); // вісь валика
+    out += el('path', { d: disc([0, 0], 0.2), fill: P.metal, stroke: edge, 'stroke-width': 1 })
+      + el('path', { d: disc([0, 0], 0.09), fill: shade(P.metal, -0.35) });
+    return out;
+  }, dz);
+  return at(face, polar(spec.tip, 0.72));
+}
 
 const legCurl = artModule({
   id: 'leg-curl',
-  label: 'Схема тренажера «Згинання ніг лежачи»: диск важеля біля колін і диск валика',
+  label: 'Схема тренажера «Згинання ніг лежачи»: диск важеля на осі біля колін і диск валика на кінці важеля',
   ADJUSTMENTS: ['lever', 'roller'],
   HINTS: LC_HINTS,
   view: [22, 38],
@@ -736,18 +840,21 @@ const legCurl = artModule({
     beam(S, [70, 57, 0], [74, 36, 0], 6, 6, P.frame);
     beam(S, [74, 36, -24], [74, 36, 24], 5, 5, P.frame);
     if (!S.mini) for (const z of [-24, 24]) tube(S, [74, 36, z], [80, 48, z], 4.6, P.orange);
-    // вісь важеля біля колін: кронштейн від рами, диск з отворами («Важіль»)
-    const hinge = [-27, 79, 25];
+    // вісь важеля біля колін: кронштейн від рами, на осі — диск «Важіль»
+    const hinge = [-27, 79, 26];
     beam(S, [-12, 57, 18], [hinge[0], hinge[1], 21], 6, 6, P.frame);
-    const leverFace = holeDisk(S, hinge, 19, curlHoles(), { pin: 2, t: 6, dz: 20 });
-    // важіль до валика й кільце з отворами біля валика («Валік»)
-    const roller = [-66, 90, 25];
-    beam(S, add(hinge, [0, 0, -6]), add(roller, [0, 0, -6]), 6, 6, P.orange); // за диском, як на фото
+    const leverMark = dropPlate3(S, hinge, 19, 'lever', { pin: 6, dz: 8 });
+    // важіль до валика: на його кінці вісь диска «Валік», вістря диска тримає вісь валика
+    const roller = [-66, 90, 26.5];
+    const rs = CURL_PLATES.roller;
+    const rr = 13;
+    const pivot = [roller[0] - Math.cos(rad(rs.tip)) * rs.L * rr, roller[1] - Math.sin(rad(rs.tip)) * rs.L * rr, roller[2]];
+    beam(S, [hinge[0], hinge[1], 20], [pivot[0], pivot[1], 20], 6, 6, P.orange); // за дисками, як на фото
     cyl(S, [roller[0], roller[1], -22], [roller[0], roller[1], 24], 7, P.pad, { cap: shade(P.pad, 0.2) });
-    const rollerFace = holeDisk(S, add(roller, [0, 0, 6.5]), 13, curlHoles().map((d) => d + 180), { pin: 2, metal: true, t: 3 });
+    const rollerMark = dropPlate3(S, pivot, rr, 'roller', { pin: 5, dz: 8 });
     if (!S.mini) sphere(S, [roller[0], roller[1], -23.5], 2.4, P.yellow);
-    mark(S, 'lever', leverFace);
-    mark(S, 'roller', rollerFace);
+    mark(S, 'lever', leverMark);
+    mark(S, 'roller', rollerMark);
     // людина лежить на животі, ахіли під валиком
     person(S, {
       pelvis: [16, 79, 0], neck: [66, 79, 0], face: [0.7, -0.7, 0],
@@ -779,7 +886,7 @@ const ghost = (a, b, w = 7) => thick(a, b, w, '#d5dcd9');
 const note = (x, y, s, anchor = 'start') => text(x, y, s, { 'font-size': 13, fill: C.muted, 'text-anchor': anchor });
 
 /**
- * Диск з отворами у вікні вибору (W1, W3): отвори 1…N по колу — кнопки; на вибраному — жовтий фіксатор.
+ * Диск з отворами у вікні вибору (W3): отвори 1…N по колу — кнопки; на вибраному — жовтий фіксатор.
  * D — центр, r — радіус диска, hr — радіус кола отворів, angle(k) — кут отвору k (градуси, 90 — угору),
  * metal — світле кільце (диск біля валика), інакше чорний диск. → { parts, holes }
  */
@@ -808,37 +915,101 @@ const rollerEnd = (c, r, on = true) => el('circle', { cx: c[0], cy: c[1], r, fil
   + (on ? el('circle', { cx: c[0], cy: c[1], r: r1(r * 0.3), fill: '#5b6467' }) : '');
 
 /**
- * Згинання ніг (W1). «Важіль» — чорний диск на осі біля колін, важіль з валиком проходить через вибраний отвір.
- * «Валік» — світле кільце з отворами на кінці важеля, валик на короткому плечі навпроти вибраного отвору.
- * Отвори по колу ліворуч: 1 — найнижче, N — найвище.
+ * Згинання ніг (S2): вікно вибору «Валік» / «Важіль» — свій диск-«крапля» крупно, як на фото залу.
+ * Отвори 1…N по дузі — кнопки (data-pick), номер біля кожного зовні диска, 1 — найнижчий; дугова проріз з болтом
+ * і вісь. У вибраному отворі — штифт з жовтим фіксатором (data-pin), його номер підсвічено; без вибору штифта немає.
+ * «Валік»: вістря диска тримає вісь валика (валик з торця), до осі диска підходить важіль.
+ * «Важіль»: диск на осі тренажера, вістрям до рами; від осі вниз — важіль до валика.
  */
+const CURL_PICK = {
+  roller: { W: 340, H: 268, D: [180, 150], R: 94 },
+  lever: { W: 340, H: 268, D: [170, 136], R: 96 },
+};
 function curlPicker(which, value, adj) {
   const n = adj.count;
   const sel = picked(adj, value);
-  const ang = (k) => 180 - curlAngle(k, n);
+  const spec = CURL_PLATES[which];
+  const { W, H, D, R } = CURL_PICK[which];
+  const id = (s) => `leg-curl-${which}-${s}`;
+  const xy = ([x, y], dx = 0, dy = 0) => [r1(D[0] + x * R + dx), r1(D[1] - y * R + dy)];
+  const shape = (pts, dx = 0, dy = 0) => `M${pts.map((p) => xy(p, dx, dy).join(' ')).join('L')}Z`;
+  const outline = dropOutline(spec, n);
+  const T = xy(polar(spec.tip, spec.L));
   const parts = [];
-  if (which === 'lever') {
-    const D = [214, 120];
-    const disk = pickDisk(D, 84, 60, n, sel, ang);
-    parts.push(...disk.parts);
-    const tip = p2(D, sel ? ang(sel) : 180, 112);
-    parts.push(sel ? thick(D, tip, 14, P.orange) : ghost(D, tip, 12));
-    parts.push(rollerEnd(tip, 18, !!sel));
-    parts.push(hub(D), ...disk.holes);
+  parts.push('<defs>'
+    + `<linearGradient id="${id('plate')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6569"/><stop offset="1" stop-color="#2c3236"/></linearGradient>`
+    + `<radialGradient id="${id('steel')}" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#cfd6d9"/><stop offset="1" stop-color="#7d888c"/></radialGradient>`
+    + `<radialGradient id="${id('knob')}" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#fff4b8"/><stop offset="0.5" stop-color="${P.yellow}"/><stop offset="1" stop-color="#c99a00"/></radialGradient>`
+    + '</defs>');
+  // що поруч: труби рами й важеля, валик — темні, позаду диска
+  const pipe = (a, b, w) => thick(a, b, w + 3, '#15191b') + thick(a, b, w, '#353b3e')
+    + thick([a[0], a[1] - w * 0.22], [b[0], b[1] - w * 0.22], w * 0.18, '#5a6266', { 'stroke-opacity': 0.8 });
+  if (which === 'roller') {
+    parts.push(pipe(D, [W + 30, D[1] + 46], 38)); // важіль від осі біля колін
+    parts.push(el('circle', { cx: T[0], cy: T[1], r: r1(R * 0.62), fill: '#262b2e', stroke: '#111416', 'stroke-width': 2 })
+      + el('circle', { cx: T[0], cy: T[1], r: r1(R * 0.5), fill: 'none', stroke: '#3d4447', 'stroke-width': 3 }));
   } else {
-    const R = [204, 118];
-    parts.push(thick(R, [340, 168], 18, P.orange)); // важіль від осі біля колін
-    const disk = pickDisk(R, 80, 58, n, sel, ang, { metal: true });
-    parts.push(...disk.parts);
-    const tip = p2(R, sel ? ang(sel) : 180, 104);
-    parts.push(sel ? thick(R, tip, 11, P.dark) : ghost(R, tip, 10));
-    parts.push(rollerEnd(tip, 22, !!sel));
-    parts.push(hub(R, 10), ...disk.holes);
+    parts.push(pipe([T[0] - 20, T[1]], [W + 30, T[1] - 10], 34)); // рама, до якої кріпиться диск
+    parts.push(pipe(D, [D[0] + 60, H + 30], 34)); // важіль униз, до валика
   }
+  // тінь, товщина пластини, лице
+  parts.push(el('path', { d: shape(outline, 7, 10), fill: '#000000', 'fill-opacity': 0.12 }));
+  parts.push(el('path', { d: shape(outline, 3, 4), fill: '#171b1d', stroke: '#111416', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  parts.push(el('path', { d: shape(outline), fill: `url(#${id('plate')})`, stroke: '#14181a', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+  parts.push(el('path', { d: shape(outline, 0.8, 1), fill: 'none', stroke: '#ffffff', 'stroke-opacity': 0.08, 'stroke-width': 2 }));
+  // наскрізний отвір: темна стінка, крізь нього видно світле
+  const through = (c, r) => el('circle', { cx: c[0], cy: c[1], r: r1(r), fill: '#101416' })
+    + el('circle', { cx: r1(c[0] + r * 0.12), cy: r1(c[1] + r * 0.16), r: r1(r * 0.78), fill: '#cdd4d6' });
+  const steel = (c, r, stroke = '#55606a') => el('circle', { cx: c[0], cy: c[1], r: r1(r), fill: `url(#${id('steel')})`, stroke, 'stroke-width': 1.5 });
+  const hex = (c, r) => el('path', {
+    d: `M${Array.from({ length: 6 }, (_, i) => { const [x, y] = polar(30 + i * 60, r); return `${r1(c[0] + x)} ${r1(c[1] - y)}`; }).join('L')}Z`,
+    fill: '#4e585e',
+  });
+  // дугова проріз з болтом-упором (стоїть навпроти штифта)
+  const slot = slotOutline(spec, n);
+  parts.push(el('path', { d: shape(slot), fill: '#101416' }));
+  parts.push(el('path', { d: shape(slot.map(([x, y]) => [x * 0.985, y * 0.985]), 1.4, 2), fill: '#c3cbce' }));
+  const bolt = xy(polar(sel ? curlHole(spec, sel, n) : spec.mid, SLOT_RING));
+  parts.push(steel(bolt, R * 0.055), hex(bolt, R * 0.028));
+  // малі отвори-упори на кінцях дуги
+  for (const deg of [curlHole(spec, 1, n) + curlStep(n) * 0.58, curlHole(spec, n, n) - curlStep(n) * 0.58]) {
+    parts.push(through(xy(polar(deg, HOLE_RING)), R * 0.032));
+  }
+  if (which === 'roller') parts.push(steel(T, R * 0.11), hex(T, R * 0.05)); // вісь валика у вістрі
+  // вісь диска
+  parts.push(el('circle', { cx: D[0], cy: D[1], r: r1(R * 0.2), fill: '#24292c', 'data-dial-center': `${D[0]},${D[1]}` }));
+  parts.push(steel(D, R * 0.17), steel(D, R * 0.1, '#6f7c82'), hex(D, R * 0.05));
+  // отвори-кнопки з номерами
+  // при великій кількості позицій отвори й номери дрібнішають, щоб не налазити один на одного
+  const half = (l) => l * Math.sin(rad(curlStep(n) / 2));
+  const hr = Math.min(R * HOLE_R, half(R * HOLE_RING) * 0.8);
+  const chipAt = R + 21;
+  const chipR = Math.min(12.5, half(chipAt) * 0.9);
+  const hitR = Math.min(22, half(chipAt) * 0.98);
+  for (let k = 1; k <= n; k++) {
+    const deg = curlHole(spec, k, n);
+    const h = xy(polar(deg, HOLE_RING));
+    const c = [r1(D[0] + Math.cos(rad(deg)) * chipAt), r1(D[1] - Math.sin(rad(deg)) * chipAt)];
+    const on = sel === k;
+    const hit = [r1((h[0] + c[0]) / 2), r1((h[1] + c[1]) / 2)];
+    const pin = on
+      ? el('g', { 'data-pin': k }, steel(h, hr + 3.5, '#3d464c')
+        + el('circle', { cx: h[0], cy: h[1], r: r1(hr - 0.5), fill: `url(#${id('knob')})`, stroke: '#7a5c00', 'stroke-width': 2 }))
+      : '';
+    parts.push(el('g', { 'data-pick': k, class: on ? 'pick-dot is-on' : 'pick-dot' },
+      through(h, hr) // перше коло — сам отвір
+      + pin
+      + el('circle', { cx: c[0], cy: c[1], r: r1(on ? chipR + 2.5 : chipR), fill: on ? C.accent : '#ffffff', stroke: on ? C.accent : '#8f9b97', 'stroke-width': 2 })
+      + text(c[0], r1(c[1] + 5), k, { 'font-size': on ? 17 : 14, 'font-weight': on ? 800 : 700, 'text-anchor': 'middle', fill: on ? '#ffffff' : C.ink })
+      + el('circle', { cx: hit[0], cy: hit[1], r: r1(hitR), fill: 'transparent' })));
+  }
+  // підказка словом — ліворуч від крайніх номерів: N — найвище, 1 — найнижче
   const h = LC_HINTS[which];
-  parts.push(note(12, 24, `${n} — ${h.last}`));
-  parts.push(note(12, 228, `1 — ${h.first}`));
-  return pickerRoot(320, 240, `${adj.label}: диск з отворами, позиції 1…${n}`, parts.join(''));
+  for (const [k, word] of [[n, h.last], [1, h.first]]) {
+    const [x, y] = polar(curlHole(spec, k, n), chipAt);
+    parts.push(note(r1(D[0] + x - 19), r1(D[1] - y + 5), word, 'end'));
+  }
+  return pickerRoot(W, H, `${adj.label}: диск-«крапля» з отворами по дузі, позиції 1…${n}, 1 — найнижчий отвір`, parts.join(''));
 }
 
 // ======================================================================

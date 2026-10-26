@@ -165,23 +165,52 @@ test('Згинання ніг лежачи (W1): дві мітки — важі�
   assert.match(svg, /data-marker="roller"[^>]*class="[^"]*is-empty/);
 });
 
-test('Згинання ніг лежачи (W1): «Важіль» і «Валік» — диски з отворами 1…N по колу, вибраний підсвічено', () => {
+// Шоста черга (spec.md S2, interfaces.md «Межі шостої черги»): «Валік» — 6 позицій, «Важіль» — 7, без ⚠.
+// Регулювання передаємо напряму — пікер бере кількість з adjustment.count, не чекаючи каталогу.
+const ROLLER = { id: 'roller', label: 'Валік', kind: 'positions', count: 6 };
+const LEVER = { id: 'lever', label: 'Важіль', kind: 'positions', count: 7 };
+const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
+/** Штифт з фіксатором: номери отворів, де він стоїть. */
+const pins = (svg) => [...svg.matchAll(/data-pin="([^"]+)"/g)].map((m) => m[1]);
+
+test('Згинання ніг лежачи (S2): «Валік» (6) і «Важіль» (7) — диски-«краплі», отвори 1…N по дузі знизу вгору', () => {
   const m = mod('leg-curl');
-  for (const adj of active(byId['eq-07'])) {
-    const svg = pickerArt(m, adj, 4);
+  for (const adj of [ROLLER, LEVER]) {
+    const n = adj.count;
+    const svg = pickerArt(m, adj, 3);
     assert.match(svg, /^<svg[\s>][\s\S]*<\/svg>$/, adj.id);
-    assert.ok(tagsBalanced(svg), adj.id);
+    assert.ok(tagsBalanced(svg), `${adj.id}: SVG валідний`);
+    assert.ok(!/NaN|undefined|null|Infinity/.test(svg), `${adj.id}: NaN/undefined у SVG`);
+    // id у вікні вибору — теж з префіксом схеми (поруч у DOM лежить сам малюнок і значки)
+    const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]);
+    for (const id of ids) assert.ok(id.startsWith('leg-curl-') && !id.endsWith('-mini'), `${adj.id}: id без префікса: ${id}`);
+    for (const u of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(u[1]), `${adj.id}: url на чужий id ${u[1]}`);
     const p = picks(svg);
-    assert.deepEqual(p.map((x) => x.pick), [1, 2, 3, 4, 5], adj.id);
-    assert.deepEqual(p.filter((x) => x.on).map((x) => x.pick), [4], `${adj.id}: підсвічено лише вибрану`);
+    assert.deepEqual(p.map((x) => x.pick), range(n), `${adj.id}: ${n} отворів-кнопок`);
     onDial(svg, p, adj.id);
-    // 1 — найнижче, 5 — найвище (SVG: менше y — вище)
-    assert.ok(p[4].cy < p[0].cy, `${adj.id}: 5 вище за 1`);
-    assert.deepEqual(picks(pickerArt(m, adj, undefined)).filter((x) => x.on), [], adj.id);
-    assert.notEqual(pickerArt(m, adj, 1), svg, `${adj.id}: інше значення — інше положення`);
-    assert.equal(picks(pickerArt(m, { ...adj, count: 7 }, 2)).length, 7, adj.id);
+    // 1 — найнижчий отвір, далі кожен вище за попередній (SVG: менше y — вище)
+    for (let i = 1; i < n; i++) assert.ok(p[i].cy < p[i - 1].cy, `${adj.id}: ${i + 1} вище за ${i}`);
+    for (const k of range(n)) assert.match(svg, new RegExp(`<text[^>]*>${k}</text>`), `${adj.id}: номер ${k}`);
   }
-  assert.notEqual(pickerArt(m, active(byId['eq-07'])[0], 3), pickerArt(m, active(byId['eq-07'])[1], 3), 'важіль і валік — різні малюнки');
+  assert.notEqual(pickerArt(m, ROLLER, 3), pickerArt(m, { ...LEVER, id: 'lever', count: 6 }, 3), 'важіль і валік — різні диски');
+});
+
+test('Згинання ніг лежачи (S2): вибраний отвір підсвічено, у ньому штифт з фіксатором; без вибору штифта немає', () => {
+  const m = mod('leg-curl');
+  for (const adj of [ROLLER, LEVER]) {
+    const n = adj.count;
+    for (const v of [1, 4, n]) {
+      const svg = pickerArt(m, adj, v);
+      assert.deepEqual(picks(svg).filter((x) => x.on).map((x) => x.pick), [v], `${adj.id}=${v}: підсвічено лише вибраний`);
+      assert.deepEqual(pins(svg), [String(v)], `${adj.id}=${v}: штифт у вибраному отворі`);
+    }
+    for (const v of [undefined, null, '', 0, n + 1]) {
+      const svg = pickerArt(m, adj, v);
+      assert.deepEqual(picks(svg).filter((x) => x.on), [], `${adj.id}=${v}: нічого не підсвічено`);
+      assert.deepEqual(pins(svg), [], `${adj.id}=${v}: без вибору штифта немає`);
+    }
+    assert.notEqual(pickerArt(m, adj, 1), pickerArt(m, adj, n), `${adj.id}: інше значення — штифт в іншому отворі`);
+  }
 });
 
 test('Розгинання ніг: у вікні вибору кожного з трьох регулювань — позиції 1…N, вибрана підсвічена', () => {
