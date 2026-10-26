@@ -358,7 +358,9 @@ const CROSS_EXERCISES = [
   ['eq-crossover-e', 'Згинання на біцепс'],
   ['eq-crossover-f', 'Тяга одною рукою'],
 ];
-const CROSS_HEIGHT = { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true };
+// Шоста черга (S1, G48): висота блока — 23 позиції, точно (каталог оновлює таск 20; тут — напряму).
+const CROSS_N = 23;
+const CROSS_HEIGHT = { id: 'height', label: 'Висота блока', kind: 'positions', count: CROSS_N };
 const CROSS_HANDLE = { ...HANDLE_ADJUSTMENT, options: HANDLES.map((h) => ({ ...h })) };
 const CROSS_EQ = {
   id: 'eq-crossover', name: 'Кросовер', group: 'chest', schemeId: 'crossover',
@@ -404,34 +406,77 @@ test('«Кросовер»: art — людина в кожній з шести �
 
 /** cy отворів data-hole="k" у вікні вибору висоти. */
 const holeYs = (svg) => Object.fromEntries([...svg.matchAll(/data-hole="(\d+)"[^>]*\scy="([-\d.]+)"/g)].map((m) => [m[1], Number(m[2])]));
-/** Центр по висоті першого прямокутника каретки (data-part="carriage") або null. */
-function carriageY(svg) {
-  const m = /data-part="carriage"[^>]*>(?:(?!<\/g>).)*?<rect([^>]*)>/s.exec(svg);
-  if (!m) return null;
-  const y = Number(/\sy="([-\d.]+)"/.exec(m[1])[1]);
-  const h = Number(/\sheight="([-\d.]+)"/.exec(m[1])[1]);
-  return y + h / 2;
+/** Вміст групи каретки (data-part="carriage") або ''. */
+const carriagePart = (svg) => (/<g data-part="carriage"[^>]*>([\s\S]*?)<\/g>/.exec(svg) || [])[1] || '';
+/** Центр жовтого фіксатора на каретці (cy кола #f5c518) або null. */
+function pinY(svg) {
+  const m = /<circle[^>]*\scy="([-\d.]+)"[^>]*fill="#f5c518"/i.exec(carriagePart(svg));
+  return m ? Number(m[1]) : null;
 }
+/** Підпис-число k у вікні вибору (не на каретці) → розмір шрифту або null. */
+function numberLabel(svg, k) {
+  const rest = svg.replace(/<g data-part="carriage"[\s\S]*?<\/g>/, '');
+  const m = new RegExp(`<text[^>]*font-size="([\\d.]+)"[^>]*>${k}</text>`).exec(rest);
+  return m ? Number(m[1]) : null;
+}
+/** Масштаб малюнка у вікні вибору на телефоні 360px: ширина 326px, висота не більше 260px (css/schemes.css). */
+const pickerScale = (svg) => {
+  const [, , w, h] = viewBox(svg);
+  return Math.min(326 / w, 260 / h);
+};
 
-test('«Кросовер»: вікно вибору висоти — стійка з 5 отворами (1 — найнижче), блок на вибраному, жовтий фіксатор', () => {
+test('«Кросовер»: вікно вибору висоти — стійка з 23 отворами (1 — внизу), кожен — кнопка, без вибору нічого не підсвічено', () => {
   const sc = crossover();
   const empty = pickerArt(sc, CROSS_HEIGHT, undefined);
-  assert.ok(balanced(empty));
+  assert.match(empty, /^<svg[\s>][\s\S]*<\/svg>$/);
+  assert.ok(balanced(empty), 'незбалансовані теги');
   const ys = holeYs(empty);
-  assert.deepEqual(Object.keys(ys).sort(), ['1', '2', '3', '4', '5'], 'п\'ять отворів на стійці');
-  for (let k = 1; k < 5; k++) assert.ok(ys[k] > ys[k + 1], `отвір ${k} нижче за ${k + 1}`);
-  for (let k = 1; k <= 5; k++) assert.ok(empty.includes(`data-pick="${k}"`) && !pickOn(empty, k), `${k}: кнопка, не підсвічена`);
-  assert.ok(empty.includes('найнижче') && empty.includes('найвище'), 'пояснено 1 і 5');
-  assert.ok(!empty.toLowerCase().includes('#f5c518'), 'без вибору — без фіксатора');
-  for (let k = 1; k <= 5; k++) {
+  assert.equal(Object.keys(ys).length, CROSS_N, `отворів на стійці: ${Object.keys(ys).length}`);
+  for (let k = 1; k < CROSS_N; k++) assert.ok(ys[k] > ys[k + 1], `отвір ${k} (${ys[k]}) не нижче за ${k + 1} (${ys[k + 1]})`);
+  for (let k = 1; k <= CROSS_N; k++) {
+    assert.equal(empty.split(`data-pick="${k}"`).length - 1, 1, `${k}: кнопка вибору має бути одна`);
+    assert.ok(!pickOn(empty, k), `${k}: підсвічено без вибору`);
+  }
+  assert.ok(!empty.includes(`data-pick="${CROSS_N + 1}"`) && !empty.includes('data-pick="0"'), 'зайві позиції');
+  assert.ok(!empty.toLowerCase().includes('#f5c518'), 'без вибору — без жовтого фіксатора');
+  assert.ok(empty.includes('найнижче') && empty.includes('найвище'), 'пояснено 1 і 23');
+  for (const id of ids(empty)) assert.ok(id.startsWith('crossover-'), `id «${id}» без префікса`);
+});
+
+test('«Кросовер»: вибрана висота — каретка з номером на своєму отворі, жовтий фіксатор, підсвічена лише вона', () => {
+  const sc = crossover();
+  for (let k = 1; k <= CROSS_N; k++) {
     const svg = pickerArt(sc, CROSS_HEIGHT, k);
-    assert.ok(balanced(svg), String(k));
+    assert.ok(balanced(svg), `${k}: незбалансовані теги`);
     assert.ok(pickOn(svg, k), `${k}: вибране не підсвічене`);
-    for (let j = 1; j <= 5; j++) if (j !== k) assert.ok(!pickOn(svg, j), `${k}: підсвічено ще ${j}`);
-    assert.ok(svg.toLowerCase().includes('#f5c518'), `${k}: немає жовтого фіксатора`);
-    const cy = carriageY(svg);
-    assert.ok(cy !== null, `${k}: немає каретки з блоком`);
-    assert.ok(Math.abs(cy - holeYs(svg)[k]) < 0.6, `${k}: каретка на ${cy}, отвір на ${holeYs(svg)[k]}`);
+    for (let j = 1; j <= CROSS_N; j++) if (j !== k) assert.ok(!pickOn(svg, j), `${k}: підсвічено ще ${j}`);
+    const car = carriagePart(svg);
+    assert.ok(car, `${k}: немає каретки`);
+    assert.ok(car.toLowerCase().includes('#f5c518'), `${k}: на каретці немає жовтого фіксатора`);
+    assert.match(car, new RegExp(`<text[^>]*>${k}</text>`), `${k}: на каретці немає номера`);
+    const py = pinY(svg);
+    assert.ok(py !== null && Math.abs(py - holeYs(svg)[k]) < 0.6, `${k}: фіксатор на ${py}, отвір на ${holeYs(svg)[k]}`);
+    for (const id of ids(svg)) assert.ok(id.startsWith('crossover-'), `${k}: id «${id}» без префікса`);
+  }
+});
+
+test('«Кросовер»: номери позицій читаються на телефоні — через один на стійці, вибраний — крупно на каретці', () => {
+  const sc = crossover();
+  for (const sel of [undefined, 1, 12, 23]) {
+    const svg = pickerArt(sc, CROSS_HEIGHT, sel);
+    const s = pickerScale(svg);
+    for (let k = 1; k <= CROSS_N; k += 2) {
+      if (sel && Math.abs(k - sel) <= 1) continue; // вибраний і поруч із ним — плашка вибраного
+      const fs = numberLabel(svg, k);
+      assert.ok(fs !== null, `${sel}: біля отвору ${k} немає номера`);
+      assert.ok(fs * s >= 11, `${sel}: номер ${k} — ${Math.round(fs * s * 10) / 10}px на екрані, дрібно`);
+    }
+    if (sel) {
+      const fs = numberLabel(svg, sel);
+      assert.ok(fs !== null && fs * s >= 11, `${sel}: вибраний номер біля отвору не видно`);
+      const m = /<text[^>]*font-size="([\d.]+)"[^>]*>(\d+)<\/text>/.exec(carriagePart(svg));
+      assert.ok(m && Number(m[2]) === sel && Number(m[1]) * s >= 14, `${sel}: номер на каретці дрібний`);
+    }
   }
 });
 

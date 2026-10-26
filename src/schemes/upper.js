@@ -1398,18 +1398,23 @@ const pullupBar = artModule({
 });
 
 // ======================================================================
-// «Кросовер» (eq-crossover, п'ята черга P4) — фото кросовера із залу немає, малюнок типовий:
-// дві стійки з блоками ваги, угорі перекладина; спереду-всередині кожної стійки — рейка з отворами,
-// по ній їздить каретка з блоком троса і жовтим фіксатором. Висота блока — 5 позицій ⚠ (1 — найнижче).
+// «Кросовер» (eq-crossover, п'ята черга P4; шоста черга S1) — дві стійки з блоками ваги, угорі
+// перекладина; спереду-всередині кожної стійки — сталева труба з рядом отворів, по ній їздить каретка
+// з блоком троса, номером позиції і фіксатором (фото gym/my-photos/krosover-vysota-23.png: на каретці
+// круглий номер «23», над ним ручка фіксатора; на трубі номери через один). Висота блока — 23 позиції,
+// 1 — найнижча. Каретка на малюнку — на типовій для вправи висоті (art не отримує значень клієнта).
 // ======================================================================
 const CROSS_RAIL_X = 84;           // рейка каретки (дзеркально ±)
 const CROSS_RAIL_Y = 14;
 const CROSS_TOP = 228;
-const CROSS_N = 5;
+const CROSS_N = 23;
 const CROSS_YELLOW = '#f5c518';     // фіксатор каретки (як pop-pin на ногах)
 const CROSS_ROPE = '#b5352b';     // канат — червоний, як у вікні вибору ручки
-/** Висота блока на рейці для позиції k (1 — найнижче). */
-const crossZ = (k) => 26 + (k - 1) * 44;
+const CROSS_PLATE = '#f1f1ec';      // кругла табличка з номером на каретці
+/** Висота блока на рейці для позиції k (1 — найнижче, 23 — найвище). */
+const crossZ = (k) => 26 + (k - 1) * 8;
+const CROSS_MID = 12;
+const CROSS_RAIL_MID = (4 + CROSS_TOP - 2) / 2;   // середина бруска рейки (z)
 const DET = { kind: 'detail' };
 
 /** Рама кросовера: стійки з вагою, рейки з отворами, перекладина. */
@@ -1426,23 +1431,37 @@ function crossoverFrame(S) {
     const rx = s * CROSS_RAIL_X;
     beam(S, [rx, CROSS_RAIL_Y, 4], [rx, CROSS_RAIL_Y, CROSS_TOP - 2], 8, 8, FR);
     beam(S, [rx, CROSS_RAIL_Y, CROSS_TOP - 6], [s * 96, -10, CROSS_TOP - 6], 7, 7, FR);
-    for (let k = 1; k <= CROSS_N; k++) ball(S, [rx, CROSS_RAIL_Y + 4.2, crossZ(k)], 1.5, '#15191b', { ...DET, edge: false, bias: 0.5 });
+    // рейка — один брусок із глибиною середини: усі отвори — одразу після неї (нижні інакше сховались би
+    // за рейкою, верхні — вилазили б поверх каретки)
+    const railZ = S.Z([rx, CROSS_RAIL_Y, CROSS_RAIL_MID]);
+    for (let k = 1; k <= CROSS_N; k++) {
+      const q = [rx, CROSS_RAIL_Y + 4.2, crossZ(k)];
+      ball(S, q, 1.25, '#15191b', { ...DET, edge: false, bias: railZ - S.Z(q) + 0.5 });
+    }
   }
   beam(S, [-116, -12, CROSS_TOP], [116, -12, CROSS_TOP], 10, 10, FR);
 }
+
+/**
+ * Підйом глибини для деталей на рейці стійки s на висоті z: рейка — один брусок і сортується за
+ * глибиною середини, тож усе нижче за середину без підйому опинилось би за нею.
+ */
+const railLift = (S, s, z) => Math.max(0, S.Z([s * CROSS_RAIL_X, CROSS_RAIL_Y, CROSS_RAIL_MID]) - S.Z([s * CROSS_RAIL_X, CROSS_RAIL_Y, z]));
 
 /** Каретка з блоком на рейці стійки s на позиції k → { pulley (звідки йде трос), mark (мітка висоти) }. */
 function crossCarriage(S, s, k) {
   const z = crossZ(k);
   const x = s * CROSS_RAIL_X;
   const y = CROSS_RAIL_Y;
-  box(S, [x - 6.5, y - 6.5, z - 10], [x + 6.5, y + 6.5, z + 10], tone(FR, -0.12), { ...DET, bias: 1 });
-  beam(S, [x - s * 6, y, z], [x - s * 11, y, z], 4, 6, tone(FR, -0.12), DET);
+  const up = railLift(S, s, z);
+  box(S, [x - 6.5, y - 6.5, z - 10], [x + 6.5, y + 6.5, z + 10], tone(FR, -0.12), { ...DET, bias: up + 1 });
+  beam(S, [x - s * 6, y, z], [x - s * 11, y, z], 4, 6, tone(FR, -0.12), { ...DET, bias: up });
   const pulley = [x - s * 13, y, z];
-  disc(S, pulley, [0, 1, 0], 6, P3.metal, { ...DET, thick: 3, bias: 1 });
-  // жовтий фіксатор спереду каретки
-  tube(S, [[x, y + 6, z + 4], [x, y + 12, z + 4]], 2.2, P3.metal, { ...DET, bias: 1 });
-  ball(S, [x, y + 13.5, z + 4], 3.2, CROSS_YELLOW, { ...DET, bias: 1.2 });
+  disc(S, pulley, [0, 1, 0], 6, P3.metal, { ...DET, thick: 3, bias: up + 1 });
+  // спереду каретки: угорі — жовтий фіксатор, під ним — кругла табличка з номером (як на фото)
+  tube(S, [[x, y + 6, z + 4], [x, y + 12, z + 4]], 2.2, P3.metal, { ...DET, bias: up + 1 });
+  ball(S, [x, y + 13.5, z + 4], 3.2, CROSS_YELLOW, { ...DET, bias: up + 1.2 });
+  disc(S, [x, y + 6.7, z - 4.5], [0, 1, 0], 3.4, CROSS_PLATE, { ...DET, thick: 0.4, bias: up + 1.1 });
   // мітка — на каретці ближче до стійки, щоб блок і фіксатор лишались видні
   return { pulley, mark: [x + s * 8, y - 3, z] };
 }
@@ -1492,65 +1511,88 @@ function crossVBar(S, clip, hands) {
 const CROSS_HINTS = { height: { first: 'найнижче', last: 'найвище' } };
 
 /**
- * PICKER «Висота блока»: стійка з рейкою і отворами 1…N (1 — внизу); на вибраному — каретка з блоком
- * і жовтим фіксатором, трос від блока до ручки. Праворуч — рядки 1…N з поясненням крайніх.
+ * PICKER «Висота блока» (S1, фото krosover-vysota-23.png): сталева труба з рядом отворів 1…N (1 — внизу),
+ * угорі перекладина, праворуч стійка з вагою. Номери біля отворів — через один, як на трубі в залі
+ * (усі, якщо позицій мало). На вибраному отворі — каретка: жовтий фіксатор у отворі, під ним кругла
+ * табличка з номером, збоку блок з тросом до ручки. Без вибору — бліда каретка посередині, без фіксатора.
+ * Кнопка вибору — увесь рядок отвору (труба + номер); вибраний номер — у синій плашці.
  */
 function crossHeightPicker(value, adj) {
-  const n = Math.max(1, Math.min(12, Number(adj.count) || CROSS_N));
+  const n = Math.max(1, Math.min(40, Math.round(Number(adj.count)) || CROSS_N));
   const h = CROSS_HINTS.height;
   const v = Number(value);
   const sel = Number.isInteger(v) && v >= 1 && v <= n ? v : null;
   const W = 360;
-  const H = 250;
-  const rowH = Math.min(40, 206 / n);
-  const yOf = (k) => r1(18 + (n - k) * rowH + rowH / 2);
-  const rx = 104;                         // вісь рейки
-  const hand = [26, 124];                 // куди йде трос (до ручки в руках)
+  const H = 286;                          // у вікні вибору ≤ 260px заввишки при ширині 326px — без зменшення
+  const RX = 168;                         // вісь труби
+  const TOWER = 286;                      // ліва грань стійки з вагою
+  const FLOOR_Y = 272;
+  // отвори: від 30 (найвищий) до 232 (найнижчий) — каретка на N не впирається в перекладину, на 1 — у підлогу
+  const step = n > 1 ? Math.min(28, 202 / (n - 1)) : 0;
+  const yOf = (k) => r1(131 + ((n + 1) / 2 - k) * step);
+  const every = step && step < 17 ? 2 : 1;
+  const labelled = (k) => (k - 1) % every === 0;
+  const fs = r1(Math.min(14, every * step * 0.7 || 14));
+  const holeR = step < 14 ? 3 : 4.2;
   const out = [];
-  // стійка з вагою (праворуч від рейки), рейка, основа
-  out.push(el('rect', { x: 120, y: 8, width: 44, height: H - 22, rx: 4, fill: P3.panel, stroke: FR, 'stroke-width': 3 }));
-  for (let i = 0; i < 6; i++) out.push(el('rect', { x: 126, y: H - 66 + i * 8, width: 32, height: 6, rx: 1.5, fill: P3.plate }));
-  out.push(el('rect', { x: rx - 10, y: 8, width: 20, height: H - 22, rx: 3, fill: FR }));
-  out.push(el('rect', { x: rx - 3, y: 14, width: 6, height: H - 34, rx: 3, fill: tone(FR, -0.25) }));
-  out.push(el('rect', { x: 50, y: H - 14, width: 130, height: 8, rx: 3, fill: FR }));
-  // каретка з блоком: вибрана — на своєму отворі, без вибору — бліда посередині
-  const cy = sel ? yOf(sel) : yOf((n + 1) / 2);
-  const ghost = sel ? 1 : 0.3;
-  const wheel = [rx - 36, cy];
-  const toHand = vNorm([hand[0] - wheel[0], hand[1] - wheel[1], 0]);
-  const from = [r1(wheel[0] + toHand[0] * 14), r1(wheel[1] + toHand[1] * 14)];
-  out.push(el('g', { 'data-part': 'carriage', opacity: ghost },
-    el('rect', { x: rx - 17, y: r1(cy - 19), width: 34, height: 38, rx: 6, fill: tone(FR, -0.15), stroke: '#15191b', 'stroke-width': 1.5 })
-    + el('rect', { x: wheel[0], y: r1(cy - 5), width: rx - 17 - wheel[0], height: 10, fill: tone(FR, -0.15) })
-    + el('line', { x1: from[0], y1: from[1], x2: hand[0] + 6, y2: hand[1], stroke: P3.cable, 'stroke-width': 2.5 })
-    + el('circle', { cx: wheel[0], cy: wheel[1], r: 14, fill: P3.metal, stroke: tone(P3.metal, -0.45), 'stroke-width': 2 })
-    + el('circle', { cx: wheel[0], cy: wheel[1], r: 4, fill: tone(P3.metal, -0.45) })
-    + path(`M${hand[0] + 6} ${hand[1]} L${hand[0] - 4} ${hand[1] - 9} M${hand[0] + 6} ${hand[1]} L${hand[0] - 4} ${hand[1] + 9}`, 2.5, tone(P3.metal, -0.3))
-    + path(`M${hand[0] - 5} ${hand[1] - 10} L${hand[0] - 5} ${hand[1] + 10}`, 7, P3.rubber)));
-  if (sel) out.push(el('line', { x1: rx + 12, y1: cy, x2: 178, y2: cy, stroke: ACC, 'stroke-width': 2 }));
-  // отвори на рейці (кнопки разом з рядками); на вибраному — жовтий фіксатор
+  // стійка з вагою, перекладина, підлога, труба
+  out.push(el('rect', { x: TOWER, y: 14, width: 52, height: FLOOR_Y - 14, rx: 4, fill: P3.panel, stroke: FR, 'stroke-width': 3 }));
+  for (let i = 0; i < 9; i++) out.push(el('rect', { x: TOWER + 7, y: FLOOR_Y - 12 - i * 7.5, width: 38, height: 5.5, rx: 1.5, fill: P3.plate }));
+  out.push(el('rect', { x: 14, y: 6, width: 332, height: 12, rx: 3, fill: FR }));
+  out.push(el('rect', { x: 96, y: FLOOR_Y, width: 254, height: 8, rx: 3, fill: FR }));
+  out.push(el('rect', { x: RX - 12, y: 16, width: 24, height: FLOOR_Y - 16, fill: P3.metal, stroke: '#8d989c', 'stroke-width': 1.5 }));
+  out.push(el('rect', { x: RX - 8, y: 18, width: 3, height: FLOOR_Y - 20, fill: '#eef2f3' }));
+  // рядки отворів — кнопки вибору: прозора смуга на всю ширину, отвір, номер (через один), вибраний — у плашці
   for (let k = 1; k <= n; k++) {
     const on = sel === k;
     const y = yOf(k);
     const word = k === 1 ? h.first : k === n ? h.last : '';
+    // сусіди вибраного ховаються, коли номери через один: плашка вибраного стає між ними
+    const showNum = on || (labelled(k) && !(sel && every > 1 && Math.abs(k - sel) === 1));
     out.push(pickG(k, on, `${k}${word ? ` — ${word}` : ''}`,
-      (on
-        ? el('circle', { 'data-hole': k, cx: rx, cy: y, r: 9, fill: CROSS_YELLOW, stroke: '#7a5c00', 'stroke-width': 2.5 })
-          + el('circle', { cx: rx, cy: y, r: 3, fill: '#7a5c00' })
-        : el('circle', { 'data-hole': k, cx: rx, cy: y, r: 5, fill: '#15191b', stroke: '#8d989c', 'stroke-width': 1.5 }))
-      + el('rect', { x: 180, y: r1(y - rowH / 2 + 3), width: 170, height: r1(rowH - 6), rx: 10, fill: on ? ACC : '#ffffff', stroke: on ? ACC : '#c5cdc9', 'stroke-width': 1.5 })
-      + text(200, r1(y + 6), k, { 'font-size': r1(Math.min(18, rowH * 0.55)), 'font-weight': 800, 'text-anchor': 'middle', fill: on ? '#ffffff' : C.ink })
-      + (word ? text(218, r1(y + 5), word, { 'font-size': r1(Math.min(14, rowH * 0.42)), fill: on ? '#dbe8f5' : C.muted }) : '')));
+      el('rect', { x: RX - 24, y: r1(y - Math.max(step, 9) / 2), width: TOWER - 2 - (RX - 24), height: r1(Math.max(step, 9)), fill: '#000000', 'fill-opacity': 0 })
+      + el('circle', { 'data-hole': k, cx: RX, cy: y, r: holeR, fill: '#15191b', stroke: '#7d878b', 'stroke-width': 1 })
+      + (on ? el('rect', { x: RX + 20, y: r1(y - fs * 0.75), width: 30, height: r1(fs * 1.5), rx: r1(fs * 0.75), fill: ACC }) : '')
+      + (showNum ? text(RX + 35, r1(y + fs * 0.36), k, { 'font-size': fs, 'font-weight': 800, 'text-anchor': 'middle', fill: on ? '#ffffff' : C.ink }) : '')
+      + (word && showNum ? text(RX + 56, r1(y + 4), word, { 'font-size': 11.5, fill: on ? ACC : C.muted, 'font-weight': on ? 700 : 400 }) : '')));
   }
-  return pickerSvg(W, H, `${adj.label}: блок на стійці, позиції 1…${n}`, out.join(''));
+  // каретка: вибрана — на своєму отворі, без вибору — бліда посередині, без фіксатора й номера
+  const cy = sel ? yOf(sel) : yOf((n + 1) / 2);
+  const wheel = [RX - 44, r1(cy + 12)];
+  const hand = [40, 150];
+  const toHand = vNorm([hand[0] - wheel[0], hand[1] - wheel[1], 0]);
+  const from = [r1(wheel[0] + toHand[0] * 11), r1(wheel[1] + toHand[1] * 11)];
+  const body = '#2b3033';
+  out.push(el('g', { 'data-part': 'carriage', opacity: sel ? 1 : 0.3 },
+    el('rect', { x: RX - 20, y: r1(cy - 13), width: 40, height: 51, rx: 5, fill: body, stroke: '#15191b', 'stroke-width': 1.5 })
+    + el('rect', { x: RX - 17, y: r1(cy - 11), width: 34, height: 2.5, rx: 1.2, fill: '#4a5357' })
+    + el('circle', { cx: RX - 15, cy: r1(cy + 34), r: 1.8, fill: '#7d878b' })
+    + el('circle', { cx: RX + 15, cy: r1(cy + 34), r: 1.8, fill: '#7d878b' })
+    // блок з тросом до ручки
+    + el('rect', { x: RX - 38, y: r1(cy + 8), width: 18, height: 8, fill: body })
+    + el('line', { x1: from[0], y1: from[1], x2: hand[0] + 6, y2: hand[1], stroke: P3.cable, 'stroke-width': 2.5 })
+    + el('circle', { cx: wheel[0], cy: wheel[1], r: 11, fill: P3.metal, stroke: tone(P3.metal, -0.45), 'stroke-width': 2 })
+    + el('circle', { cx: wheel[0], cy: wheel[1], r: 3.5, fill: tone(P3.metal, -0.45) })
+    + path(`M${hand[0] + 6} ${hand[1]} L${hand[0] - 4} ${hand[1] - 9} M${hand[0] + 6} ${hand[1]} L${hand[0] - 4} ${hand[1] + 9}`, 2.5, tone(P3.metal, -0.3))
+    + path(`M${hand[0] - 5} ${hand[1] - 10} L${hand[0] - 5} ${hand[1] + 10}`, 7, P3.rubber)
+    // фіксатор у отворі: втулка і ручка (жовта, коли вибрано)
+    + el('circle', { cx: RX, cy, r: 10, fill: '#9aa3a7', stroke: '#5f686c', 'stroke-width': 1.2 })
+    + (sel
+      ? el('circle', { cx: RX, cy, r: 7.5, fill: CROSS_YELLOW, stroke: '#8a6a00', 'stroke-width': 2 })
+        + el('circle', { cx: r1(RX - 2.4), cy: r1(cy - 2.4), r: 2.2, fill: '#fff3b0' })
+      : el('circle', { cx: RX, cy, r: 7.5, fill: '#c3cacd', stroke: '#6f7a7e', 'stroke-width': 2 }))
+    // кругла табличка з номером позиції (як «23» на фото)
+    + el('circle', { cx: RX, cy: r1(cy + 22), r: 12.5, fill: CROSS_PLATE, stroke: '#8d9394', 'stroke-width': 1.2 })
+    + (sel ? text(RX, r1(cy + 27.7), sel, { 'font-size': 16, 'font-weight': 800, 'text-anchor': 'middle', fill: '#15191b' }) : '')));
+  return pickerSvg(W, H, `${adj.label}: каретка на трубі з отворами, позиції 1…${n}`, out.join(''));
 }
 
 // Пози за вправами (каталог eq-crossover, interfaces.md «Межі п'ятої черги»). height — позиція блока
-// на рейці, з якою зазвичай роблять вправу (⚠ цифри наближені: 1 — найнижче, 5 — найвище).
+// на рейці (1…23), з якою зазвичай роблять вправу — лише для малюнка, клієнтові значення не підставляє.
 // Обличчям до стійки (c–f) людина стоїть біля правої стійки (x > 0) — ближчої до глядача.
 const CROSS_EX = {
   'eq-crossover-a': {
-    name: 'Зведення рук у кросовері', how: 'блоки вгорі, ручки зводити перед собою', height: 5, both: true,
+    name: 'Зведення рук у кросовері', how: 'блоки вгорі, ручки зводити перед собою', height: 23, both: true,
     person: {
       pelvis: [0, 30, 93], lean: 0.2,
       hand: (s) => [s * 9, 78, 112], elbowPole: (s) => [s, -0.2, 0.5],
@@ -1566,7 +1608,7 @@ const CROSS_EX = {
     },
   },
   'eq-crossover-c': {
-    name: 'Тяга каната до обличчя', how: 'обличчям до стійки, канат до обличчя, лікті в сторони', height: 4,
+    name: 'Тяга каната до обличчя', how: 'обличчям до стійки, канат до обличчя, лікті в сторони', height: 18,
     handle: 'rope', clip: [62, 14, 159],
     person: {
       pelvis: [10, 14, 97], lean: -0.1, face: [1, 0, 0],
@@ -1575,7 +1617,7 @@ const CROSS_EX = {
     },
   },
   'eq-crossover-d': {
-    name: 'Розгинання на трицепс', how: 'обличчям до стійки, лікті притиснуті — ручку вниз', height: 5,
+    name: 'Розгинання на трицепс', how: 'обличчям до стійки, лікті притиснуті — ручку вниз', height: 23,
     handle: 'v-bar', clip: [55, 14, 117],
     person: {
       pelvis: [24, 14, 96], lean: 0.12, face: [1, 0, 0],
@@ -1593,7 +1635,7 @@ const CROSS_EX = {
     },
   },
   'eq-crossover-f': {
-    name: 'Тяга одною рукою', how: 'обличчям до стійки, ручку однією рукою до пояса', height: 3,
+    name: 'Тяга одною рукою', how: 'обличчям до стійки, ручку однією рукою до пояса', height: 12,
     handle: 'd-handle', one: -1,
     person: {
       pelvis: [12, 14, 95], lean: 0.14, face: [1, 0, 0],
@@ -1616,7 +1658,7 @@ const crossoverModule = artModule({
     if (!ex) {
       // без вправи — каретки посередині, D-ручки висять на тросах
       for (const s of [1, -1]) {
-        const c = crossCarriage(S, s, 3);
+        const c = crossCarriage(S, s, CROSS_MID);
         if (s > 0) S.mark('height', c.mark);
         const hand = vAdd(c.pulley, [0, 0, -26]);
         crossCable(S, c.pulley, crossDHandle(S, hand, [0, 0, 1], [0, 1, 0]));
@@ -1638,7 +1680,7 @@ const crossoverModule = artModule({
     } else {
       const c = crossCarriage(S, 1, ex.height);
       S.mark('height', c.mark);
-      crossCarriage(S, -1, 3);
+      crossCarriage(S, -1, CROSS_MID);
       const hands = [p.hand(1), p.hand(-1)];
       let clip = ex.clip;
       if (ex.handle === 'rope') crossRope(S, clip, hands);
