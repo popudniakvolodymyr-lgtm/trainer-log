@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedEquipment, HANDLES } from '../src/core/catalog.js';
+import { seedEquipment, HANDLES, HANDLE_ADJUSTMENT } from '../src/core/catalog.js';
 import { SCHEMES as UPPER } from '../src/schemes/upper.js';
 import { schemeFor } from '../src/schemes/registry.js';
 import { schemeSvg, schemeMarkers, pickerArt, equipmentIcon } from '../src/schemes/index.js';
@@ -344,4 +344,143 @@ test('«Турнік»: у вікні вибору три хвати з рука
   assert.equal((empty.match(/data-hand-grip=/g) || []).length, 6, 'по дві руки на кожен хват');
   const on = pickerArt(sc, a, 'reverse');
   assert.ok(pickOn(on, 'reverse') && !pickOn(on, 'normal') && !pickOn(on, 'wide'));
+});
+
+// --- п'ята черга (таск 19): «Кросовер» — spec «Правки, п'ята черга» P4, interfaces.md «Межі п'ятої черги».
+// Каталог (eq-crossover) додає таск 17 — тут тренажер зібрано з контракту interfaces.md, щоб тести
+// схеми не залежали від порядку приземлення.
+
+const CROSS_EXERCISES = [
+  ['eq-crossover-a', 'Зведення рук у кросовері'],
+  ['eq-crossover-b', 'Зведення рук знизу вгору'],
+  ['eq-crossover-c', 'Тяга каната до обличчя'],
+  ['eq-crossover-d', 'Розгинання на трицепс'],
+  ['eq-crossover-e', 'Згинання на біцепс'],
+  ['eq-crossover-f', 'Тяга одною рукою'],
+];
+const CROSS_HEIGHT = { id: 'height', label: 'Висота блока', kind: 'positions', count: 5, approx: true };
+const CROSS_HANDLE = { ...HANDLE_ADJUSTMENT, options: HANDLES.map((h) => ({ ...h })) };
+const CROSS_EQ = {
+  id: 'eq-crossover', name: 'Кросовер', group: 'chest', schemeId: 'crossover',
+  exercises: CROSS_EXERCISES.map(([id, name]) => ({ id, name })),
+  adjustments: [CROSS_HEIGHT, CROSS_HANDLE],
+};
+const crossover = () => upperById.crossover;
+
+test('«Кросовер»: модуль crossover у SCHEMES upper.js — новий контракт art + MARKERS + PICKERS', () => {
+  const sc = crossover();
+  assert.ok(sc, 'немає схеми crossover');
+  assert.equal(typeof sc.art, 'function');
+  assert.ok(sc.MARKERS, 'немає MARKERS');
+  assert.equal(typeof sc.PICKERS.height, 'function', 'немає PICKERS.height');
+  assert.equal(typeof sc.PICKERS.handle, 'function', 'немає PICKERS.handle');
+});
+
+test('«Кросовер»: art — людина в кожній з шести вправ, шість різних малюнків; невідома вправа — рама без людини', () => {
+  const sc = crossover();
+  const drawn = new Set();
+  for (const [exId, name] of CROSS_EXERCISES) {
+    const svg = sc.art({ exerciseId: exId, mini: false });
+    assert.match(svg, /^<svg[\s>][\s\S]*<\/svg>$/, exId);
+    assert.ok(balanced(svg), `${exId}: незбалансовані теги`);
+    const vb = viewBox(svg);
+    assert.deepEqual(vb.slice(0, 3), [0, 0, 360], exId);
+    assert.ok(vb[3] > 150 && vb[3] < 480, `${exId}: висота ${vb[3]}`);
+    assert.ok(!/<text[\s>]/.test(svg), `${exId}: текст на малюнку`);
+    assert.ok(!/data-badge|data-pos=|data-adj=|stroke-dasharray/.test(svg), `${exId}: бейджі, шкали чи рамки`);
+    assert.ok(svg.includes('sc-person'), `${exId}: немає людини`);
+    assert.ok(ariaLabel(svg).includes(name), `${exId}: у підписі «${ariaLabel(svg)}» немає «${name}»`);
+    for (const id of ids(svg)) assert.ok(id.startsWith('crossover-') && !id.endsWith('-mini'), `${exId}: id «${id}»`);
+    drawn.add(svg);
+  }
+  assert.equal(drawn.size, CROSS_EXERCISES.length, 'кожна вправа — свій малюнок');
+  for (const exId of [null, 'eq-crossover-zzz']) {
+    const svg = sc.art({ exerciseId: exId, mini: false });
+    assert.ok(balanced(svg) && /^<svg[\s>]/.test(svg), String(exId));
+    assert.ok(!svg.includes('sc-person'), `${exId}: людина без вправи`);
+    assert.match(ariaLabel(svg), /Кросовер/);
+  }
+});
+
+/** cy отворів data-hole="k" у вікні вибору висоти. */
+const holeYs = (svg) => Object.fromEntries([...svg.matchAll(/data-hole="(\d+)"[^>]*\scy="([-\d.]+)"/g)].map((m) => [m[1], Number(m[2])]));
+/** Центр по висоті першого прямокутника каретки (data-part="carriage") або null. */
+function carriageY(svg) {
+  const m = /data-part="carriage"[^>]*>(?:(?!<\/g>).)*?<rect([^>]*)>/s.exec(svg);
+  if (!m) return null;
+  const y = Number(/\sy="([-\d.]+)"/.exec(m[1])[1]);
+  const h = Number(/\sheight="([-\d.]+)"/.exec(m[1])[1]);
+  return y + h / 2;
+}
+
+test('«Кросовер»: вікно вибору висоти — стійка з 5 отворами (1 — найнижче), блок на вибраному, жовтий фіксатор', () => {
+  const sc = crossover();
+  const empty = pickerArt(sc, CROSS_HEIGHT, undefined);
+  assert.ok(balanced(empty));
+  const ys = holeYs(empty);
+  assert.deepEqual(Object.keys(ys).sort(), ['1', '2', '3', '4', '5'], 'п\'ять отворів на стійці');
+  for (let k = 1; k < 5; k++) assert.ok(ys[k] > ys[k + 1], `отвір ${k} нижче за ${k + 1}`);
+  for (let k = 1; k <= 5; k++) assert.ok(empty.includes(`data-pick="${k}"`) && !pickOn(empty, k), `${k}: кнопка, не підсвічена`);
+  assert.ok(empty.includes('найнижче') && empty.includes('найвище'), 'пояснено 1 і 5');
+  assert.ok(!empty.toLowerCase().includes('#f5c518'), 'без вибору — без фіксатора');
+  for (let k = 1; k <= 5; k++) {
+    const svg = pickerArt(sc, CROSS_HEIGHT, k);
+    assert.ok(balanced(svg), String(k));
+    assert.ok(pickOn(svg, k), `${k}: вибране не підсвічене`);
+    for (let j = 1; j <= 5; j++) if (j !== k) assert.ok(!pickOn(svg, j), `${k}: підсвічено ще ${j}`);
+    assert.ok(svg.toLowerCase().includes('#f5c518'), `${k}: немає жовтого фіксатора`);
+    const cy = carriageY(svg);
+    assert.ok(cy !== null, `${k}: немає каретки з блоком`);
+    assert.ok(Math.abs(cy - holeYs(svg)[k]) < 0.6, `${k}: каретка на ${cy}, отвір на ${holeYs(svg)[k]}`);
+  }
+});
+
+test('«Кросовер»: вікно вибору ручки — ті самі 5 ручок, що на блокових тягах', () => {
+  const sc = crossover();
+  const svg = pickerArt(sc, CROSS_HANDLE, 'v-bar');
+  for (const hd of HANDLES) {
+    assert.ok(svg.includes(`data-handle="${hd.id}"`), `немає малюнка ${hd.id}`);
+    assert.ok(svg.includes(`data-pick="${hd.id}"`), `немає кнопки ${hd.id}`);
+  }
+  assert.ok(pickOn(svg, 'v-bar') && !pickOn(svg, 'rope'));
+  assert.equal(svg, pickerArt(upperById['lat-pulldown'], CROSS_HANDLE, 'v-bar'), 'як на тязі вертикального блоку');
+});
+
+test('«Кросовер»: мітки висоти й ручки на малюнку кожної вправи; висота — там, де блок у цій вправі', () => {
+  const sc = crossover();
+  const at = {};
+  for (const exId of [...CROSS_EXERCISES.map(([id]) => id), null]) {
+    const [, , w, h] = viewBox(sc.art({ exerciseId: exId, mini: false }));
+    const m = schemeMarkers(sc, exId);
+    for (const adjId of ['height', 'handle']) {
+      const p = m[adjId];
+      assert.ok(p, `${exId}: немає мітки ${adjId}`);
+      assert.ok(p.x > 0 && p.x < w && p.y > 0 && p.y < h, `${exId}: мітка ${adjId} поза малюнком (${p.x}, ${p.y})`);
+    }
+    assert.ok(Math.hypot(m.height.x - m.handle.x, m.height.y - m.handle.y) > 18, `${exId}: мітки злиплися`);
+    const svg = schemeSvg(sc, CROSS_EQ, exId, {});
+    assert.ok(svg.includes('data-marker="height"') && svg.includes('data-marker="handle"'), `${exId}: мітки не намальовано`);
+    at[exId] = m.height.y;
+  }
+  const [a, b, c, d, e, f] = CROSS_EXERCISES.map(([id]) => at[id]);
+  assert.ok(a < b, 'зведення зверху — блок вище, ніж у зведенні знизу');
+  // обличчям до стійки: трицепс (5) вище за тягу каната (4), тягу одною рукою (3) і біцепс (1)
+  assert.ok(d < c && c < f && f < e, `висоти блока: d ${d}, c ${c}, f ${f}, e ${e}`);
+});
+
+test('«Кросовер»: значок art({mini:true}) — силует рами без людини, однаковий для всіх вправ', () => {
+  const sc = crossover();
+  const minis = new Set();
+  for (const exId of [...CROSS_EXERCISES.map(([id]) => id), null]) {
+    const mini = sc.art({ exerciseId: exId, mini: true });
+    assert.match(mini, /^<svg[\s>][\s\S]*<\/svg>$/, String(exId));
+    assert.ok(balanced(mini), `${exId}: незбалансовані теги`);
+    assert.deepEqual(viewBox(mini).slice(0, 2), [0, 0]);
+    assert.ok(!mini.includes('sc-person') && !/<text[\s>]/.test(mini), `${exId}: людина чи текст у значку`);
+    for (const id of ids(mini)) assert.ok(id.startsWith('crossover-') && id.endsWith('-mini'), `id «${id}»`);
+    assert.notEqual(mini, sc.art({ exerciseId: exId, mini: false }));
+    minis.add(mini);
+  }
+  assert.equal(minis.size, 1, 'значок не залежить від вправи (без кареток, тросів і ручок)');
+  assert.equal(equipmentIcon(CROSS_EQ, sc), [...minis][0], 'меню бере силует схеми');
 });
