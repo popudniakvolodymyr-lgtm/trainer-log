@@ -4,8 +4,8 @@
 //            MARKERS: {[adjustmentId]: {x, y}} | (exerciseId) → {…}, PICKERS?: {[adjustmentId]: (value, adjustment) → SVG} }
 //   старий: { id, ADJUSTMENTS?, HINTS?, draw(values, adjustments) → SVG-рядок, optionIcon?(adjustment, optionId) }
 // Якщо модуль має art, рендер бере art (draw ігнорується).
-// Схеми підтягуються зі збірок: upper.js (груди, спина, плечі, руки, прес, гантелі), legs.js (ноги)
-// і cardio.js (кардіо). Модуль зі збірки з тим самим id замінює вбудований.
+// Схеми підтягуються зі збірок: upper.js (груди, спина, плечі, руки, прес, гантелі), legs.js (ноги),
+// cardio.js (кардіо) і barbell.js (штанга, bb-*). Модуль зі збірки з тим самим id замінює вбудований.
 // schemeId з каталогу без модуля → заглушка (schemeFor → null).
 
 import * as butterfly from './butterfly.js';
@@ -14,6 +14,7 @@ import * as lowRow from './low-row.js';
 import { SCHEMES as UPPER } from './upper.js';
 import { SCHEMES as LEGS } from './legs.js';
 import { SCHEMES as CARDIO } from './cardio.js';
+import { SCHEMES as BARBELL } from './barbell.js';
 
 const BUILT_IN = {
   butterfly,
@@ -31,7 +32,7 @@ export function isSchemeModule(mod) {
 
 function build() {
   const out = { ...BUILT_IN };
-  for (const mod of [...(UPPER || []), ...(LEGS || []), ...(CARDIO || [])]) {
+  for (const mod of [...(UPPER || []), ...(LEGS || []), ...(CARDIO || []), ...(BARBELL || [])]) {
     if (isSchemeModule(mod)) out[mod.id] = mod;
   }
   return Object.freeze(out);

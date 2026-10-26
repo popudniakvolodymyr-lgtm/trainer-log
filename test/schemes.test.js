@@ -302,6 +302,18 @@ test('значок у меню: силует art({mini:true}), гантеля д
   assert.equal(equipmentIcon(testEq, { id: 'x', art: () => { throw new Error('x'); } }), neutral);
 });
 
+// P3 (G46): у меню «Штанга» — значок штанги, як гантеля в «Гантелях»; і для своєї вправи тренера в цій групі.
+test('значок у меню: штанга для групи «Штанга», окремий від гантелі й нейтрального', () => {
+  const own = { id: 'eq-x', name: 'Тяга Пендлея', group: 'barbell', weightMode: 'single', schemeId: null, exercises: [{ id: 'eq-x-a', name: 'Тяга Пендлея' }], adjustments: [] };
+  const icon = equipmentIcon(own);
+  assert.match(icon, /^<svg[\s>][\s\S]*<\/svg>$/);
+  assert.ok(icon.includes('data-icon="barbell"'));
+  assert.equal(equipmentIcon({ ...own, id: 'eq-bb-bench', schemeId: 'bb-bench' }), icon, 'зі схемою — той самий значок');
+  const dumbbell = equipmentIcon(seedEquipment().find((e) => e.group === 'dumbbells'));
+  assert.notEqual(icon, dumbbell);
+  assert.notEqual(icon, equipmentIcon({ ...byId['eq-01'], schemeId: null }));
+});
+
 test('реєстр приймає модулі обох контрактів', () => {
   assert.equal(isSchemeModule(testModule()), true);
   assert.equal(isSchemeModule(SCHEMES.butterfly), true);
