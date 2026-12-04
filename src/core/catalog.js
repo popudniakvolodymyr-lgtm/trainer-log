@@ -297,6 +297,12 @@ export function isOffMenu(eq) {
   return !!eq && (eq.hidden === true || (!!eq.retired && eq.hidden !== false));
 }
 
+let cachedSeedOrder = null;
+function seedOrder() {
+  if (!cachedSeedOrder) cachedSeedOrder = new Map(seedEquipment().map((e, i) => [e.id, i]));
+  return cachedSeedOrder;
+}
+
 /**
  * Тренажери для меню картки клієнта: у порядку груп (GROUPS), у групі — звичайні, потім сірі,
  * кожні в порядку каталогу.
@@ -316,7 +322,7 @@ export function menuEquipment(equipment, sessions = []) {
     items.push({ equipment: eq, muted: away || !!eq.rare, i });
   });
   // У групі — порядок каталогу (а не id, як їх віддає база); власні тренера — після.
-  const order = new Map(seedEquipment().map((e, i) => [e.id, i]));
+  const order = seedOrder();
   const pos = (x) => (order.has(x.equipment.id) ? order.get(x.equipment.id) : order.size + x.i);
   items.sort((a, b) => rank(a.equipment.group) - rank(b.equipment.group)
     || Number(a.muted) - Number(b.muted) || pos(a) - pos(b));
@@ -406,8 +412,16 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
     return v === 2 ? seedsV2 : seedsV1;
   };
   const live = (list) => (list || []).filter((x) => !x.deleted);
-  const usedEx = new Set([...live(sessions), ...live(settings)].map((s) => s.exerciseId));
-  const usedAdj = new Set(live(settings).map((s) => `${s.equipmentId}|${s.adjustmentId}`));
+  const liveSessions = live(sessions);
+  const liveSettings = live(settings);
+  const usedEx = new Set([...liveSessions, ...liveSettings].map((s) => s.exerciseId));
+  const usedAdj = new Set(liveSettings.map((s) => `${s.equipmentId}|${s.adjustmentId}`));
+  for (const s of liveSessions) {
+    for (const set of s.sets || []) {
+      if (!set || !set.adj || typeof set.adj !== 'object') continue;
+      for (const adjId of Object.keys(set.adj)) usedAdj.add(`${s.equipmentId}|${adjId}`);
+    }
+  }
   const upToDate = (e) => (e.catalogVersion || 0) >= CATALOG_VERSION;
   const seed = seedEquipment();
   const changed = [];

@@ -40,6 +40,33 @@ function yDomain(values) {
 const shortDate = (t) => formatDate(new Date(t).toISOString().slice(0, 10)).slice(0, 5);
 const fullDate = (t) => formatDate(new Date(t).toISOString().slice(0, 10));
 
+/**
+ * Вибирає до maxLabels дат для осі X так, щоб підписи не накладалися (між центрами ≥ minGap).
+ * Перший і останній день — пріоритетні; проміжні додаються лише якщо не лізуть на сусідні.
+ */
+export function pickDateTicks(days, xOf, { maxLabels = 4, minGap = 46 } = {}) {
+  if (!days || !days.length) return [];
+  if (days.length === 1) return [days[0]];
+  const candidates = days.length <= maxLabels
+    ? [...days]
+    : Array.from({ length: maxLabels }, (_, i) => days[Math.round((i * (days.length - 1)) / (maxLabels - 1))]);
+  const uniq = [...new Set(candidates)];
+  const first = uniq[0];
+  const last = uniq[uniq.length - 1];
+  const picked = [first];
+  const xFirst = xOf(first);
+  const xLast = xOf(last);
+  const keepLast = xLast - xFirst >= minGap;
+  for (let i = 1; i < uniq.length - 1; i++) {
+    const t = uniq[i];
+    const xt = xOf(t);
+    const prevX = xOf(picked[picked.length - 1]);
+    if (xt - prevX >= minGap && (!keepLast || xLast - xt >= minGap)) picked.push(t);
+  }
+  if (keepLast) picked.push(last);
+  return picked;
+}
+
 function pointTitle(s, p) {
   const value = `${formatNumber(p.y)} ${s.unit}`;
   return `${fullDate(p.t)} · ${s.label.split(',')[0]}: ${value}${p.label ? ` ${p.label}` : ''}`;
@@ -64,10 +91,8 @@ export function renderChart(container, result) {
   const hasSpan = tMax > tMin;
   // Одна дата — точки по центру; інакше невеликі поля, щоб точки не липли до осей.
   const margin = 18;
-  const x = (p) => {
-    const base = hasSpan ? margin + ((p.t - tMin) / (tMax - tMin)) * (plotW - 2 * margin) : plotW / 2;
-    return pad.left + base + Math.min(p.n - 1, 4) * 4; // підходи одного дня — трохи правіше
-  };
+  const xBase = (t) => pad.left + (hasSpan ? margin + ((t - tMin) / (tMax - tMin)) * (plotW - 2 * margin) : plotW / 2);
+  const x = (p) => Math.min(W - pad.right - 6, xBase(p.t) + Math.min(p.n - 1, 4) * 4); // підходи одного дня — трохи правіше
 
   const axes = units.map((unit) => {
     const vals = series.filter((s) => s.unit === unit).flatMap((s) => s.points.map((p) => p.y));
@@ -100,13 +125,10 @@ export function renderChart(container, result) {
     }, axis.unit));
   });
 
-  // Підписи дат: до 4 різних днів, рівномірно.
+  // Підписи дат: до 4 різних днів, без накладання близьких підписів.
   const days = [...new Set(allT)].sort((a, b) => a - b);
-  const wanted = days.length <= 4
-    ? days
-    : [0, 1, 2, 3].map((i) => days[Math.round((i * (days.length - 1)) / 3)]);
-  [...new Set(wanted)].forEach((t) => {
-    const xx = x({ t, n: 1 });
+  pickDateTicks(days, xBase).forEach((t) => {
+    const xx = xBase(t);
     kids.push(h('line', { class: 'chart-axis', x1: xx, x2: xx, y1: H - pad.bottom, y2: H - pad.bottom + 4 }));
     kids.push(h('text', { class: 'chart-tick', x: xx, y: H - pad.bottom + 16, 'text-anchor': 'middle' }, shortDate(t)));
   });
@@ -119,6 +141,7 @@ export function renderChart(container, result) {
     const pts = s.points.map((p) => `${x(p).toFixed(1)},${y(axis, p.y).toFixed(1)}`).join(' ');
     kids.push(h('polyline', { class: 'chart-line', points: pts, stroke: s.color }));
   });
+  const placedLabels = [];
   series.forEach((s, si) => {
     const axis = axisOf(s);
     const labelled = si === series.findIndex((o) => o.unit === s.unit) && s.points.length <= 16;
@@ -128,7 +151,13 @@ export function renderChart(container, result) {
       kids.push(h('circle', { class: 'chart-dot', cx: cx.toFixed(1), cy: cy.toFixed(1), r: 4.5, fill: s.color },
         h('title', null, pointTitle(s, p))));
       if (labelled && p.label) {
-        kids.push(h('text', { class: 'chart-label', x: cx.toFixed(1), y: (cy - 8).toFixed(1), 'text-anchor': 'middle' }, p.label));
+        const ly = cy - 8;
+        // Пропускаємо підпис, що накладеться на вже намальований (кілька підходів з тією ж вагою в один день).
+        const overlaps = placedLabels.some((o) => Math.abs(o.x - cx) < 22 && Math.abs(o.y - ly) < 12);
+        if (!overlaps) {
+          placedLabels.push({ x: cx, y: ly });
+          kids.push(h('text', { class: 'chart-label', x: cx.toFixed(1), y: ly.toFixed(1), 'text-anchor': 'middle' }, p.label));
+        }
       }
     });
   });

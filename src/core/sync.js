@@ -107,10 +107,29 @@ const COUNT_MIN = 1;
 const COUNT_MAX = 50;
 
 const checkExercise = (x) => isObj(x) && isId(x.id) && typeof x.name === 'string';
+const checkOption = (o) => isObj(o) && isId(o.id) && typeof o.label === 'string';
 const checkAdjustment = (x) => isObj(x) && isId(x.id)
   && (x.count === undefined || x.count === null
     || (Number.isInteger(x.count) && x.count >= COUNT_MIN && x.count <= COUNT_MAX))
-  && (x.kind !== 'positions' || x.deleted || Number.isInteger(x.count));
+  && (x.kind !== 'positions' || x.deleted || Number.isInteger(x.count))
+  && (x.options === undefined || (Array.isArray(x.options) && x.options.every(checkOption)))
+  && (x.kind !== 'options' || x.deleted || Array.isArray(x.options));
+
+const SET_NUM_FIELDS = ['reps', 'weight', 'left', 'right', 'extra', 'minutes', 'km', 'kcal'];
+const checkSet = (s) => {
+  if (!isObj(s)) return false;
+  if (!((isNum(s.reps) && s.reps > 0) || (isNum(s.minutes) && s.minutes > 0))) return false;
+  for (const k of SET_NUM_FIELDS) {
+    const v = s[k];
+    if (v !== undefined && v !== null && (!isNum(v) || v < 0)) return false;
+  }
+  if (s.leg !== undefined && s.leg !== null && s.leg !== 'left' && s.leg !== 'right') return false;
+  if (s.feel !== undefined && s.feel !== null && (!Number.isInteger(s.feel) || s.feel < 1 || s.feel > 5)) return false;
+  if (s.adj !== undefined && s.adj !== null) {
+    if (!isObj(s.adj) || !Object.entries(s.adj).every(([k, v]) => isId(k) && isId(v))) return false;
+  }
+  return true;
+};
 
 const CHECKS = {
   clients: (x) => isId(x.id) && (x.deleted || typeof x.name === 'string'),
@@ -118,7 +137,9 @@ const CHECKS = {
     && (x.exercises === undefined || (Array.isArray(x.exercises) && x.exercises.every(checkExercise)))
     && (x.adjustments === undefined || (Array.isArray(x.adjustments) && x.adjustments.every(checkAdjustment))),
   sessions: (x) => isId(x.id) && isId(x.clientId) && isId(x.equipmentId) && isId(x.exerciseId)
-    && typeof x.date === 'string' && DATE_RE.test(x.date) && (x.deleted || Array.isArray(x.sets)),
+    && typeof x.date === 'string' && DATE_RE.test(x.date)
+    && (x.deleted ? (x.sets === undefined || (Array.isArray(x.sets) && x.sets.every(checkSet)))
+      : (Array.isArray(x.sets) && x.sets.every(checkSet))),
   settings: (x) => isId(x.clientId) && isId(x.equipmentId) && isId(x.exerciseId) && isId(x.adjustmentId)
     && x.id === settingId(x.clientId, x.exerciseId, x.adjustmentId),
 };

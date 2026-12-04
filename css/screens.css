@@ -48,6 +48,7 @@
   touch-action: manipulation;
 }
 .eq-btn:active { transform: scale(0.98); }
+.eq-btn.is-rare { opacity: 0.55; filter: grayscale(1); }
 .eq-name { display: block; font-weight: 700; line-height: 1.2; font-size: 0.95em; }
 /* значок тренажера ліворуч від назви (Q1): світла плашка, щоб силует читався і в темній темі */
 .eq-ico {

@@ -47,17 +47,18 @@ export function dayEntries(sessions, equipment) {
   });
 }
 
-const entryHref = (clientId, e) => {
+const entryHref = (clientId, e, date = null) => {
   const base = `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(e.equipmentId)}`;
-  return e.exerciseId ? `${base}/${encodeURIComponent(e.exerciseId)}` : base;
+  const path = e.exerciseId ? `${base}/${encodeURIComponent(e.exerciseId)}` : base;
+  return date ? `${path}?date=${date}` : path;
 };
 
 /** Список виконаного за день: натиск відкриває тренажер (onLeave — запам'ятати місце перед переходом). */
-export function dayList({ clientId, sessions, equipment, emptyText, onLeave = null }) {
+export function dayList({ clientId, sessions, equipment, emptyText, onLeave = null, date = null }) {
   const entries = dayEntries(sessions, equipment);
   if (!entries.length) return h('p', { class: 'muted day-empty' }, emptyText);
   return h('ol', { class: 'day-list' }, entries.map((e) => h('li', null,
-    h('a', { class: 'day-row card', href: entryHref(clientId, e), onclick: onLeave },
+    h('a', { class: 'day-row card', href: entryHref(clientId, e, date), onclick: onLeave },
       h('span', { class: 'day-title' }, e.title),
       h('span', { class: 'day-sets' }, e.sets.map((t) => h('span', { class: 'day-set' }, t)))))));
 }

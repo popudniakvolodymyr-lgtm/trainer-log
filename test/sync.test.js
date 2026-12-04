@@ -543,3 +543,34 @@ test('пошкоджений вміст (сесія без тренажера, �
   assert.equal(parsePackage(JSON.stringify(withAdj({ id: 'seat', label: 'С', kind: 'positions', count: 50 }))).ok, true);
   assert.equal(parsePackage(JSON.stringify(withAdj({ id: 'seat', label: 'С', kind: 'positions', count: 1 }))).ok, true);
 });
+
+test('parsePackage перевіряє вміст підходів (sets) і варіантів регулювань (options)', () => {
+  const pkg = trainerFileFor('c1');
+  const s0 = pkg.sessions[0];
+  const eq0 = pkg.equipment[0];
+  const withSets = (sets) => ({ ...pkg, sessions: [{ ...s0, sets }] });
+  const withAdj = (adj) => ({ ...pkg, equipment: [{ ...eq0, adjustments: [adj] }] });
+  const bad = {
+    setNull: withSets([null]),
+    setEmpty: withSets([{}]),
+    setBadReps: withSets([{ reps: 'abc', weight: 40 }]),
+    setZeroReps: withSets([{ reps: 0, weight: 40 }]),
+    setNegWeight: withSets([{ reps: 10, weight: -5 }]),
+    setBadLeg: withSets([{ reps: 10, weight: 80, leg: 'middle' }]),
+    setBadFeel: withSets([{ reps: 10, weight: 40, feel: 6 }]),
+    setBadAdjKey: withSets([{ reps: 10, weight: 40, adj: { 'a/b': 'rope' } }]),
+    setBadAdjVal: withSets([{ reps: 10, weight: 40, adj: { handle: 123 } }]),
+    optMissing: withAdj({ id: 'grip', label: 'Хват', kind: 'options' }),
+    optBadId: withAdj({ id: 'grip', label: 'Хват', kind: 'options', options: [{ id: 'a/b', label: 'X' }] }),
+    optNoLabel: withAdj({ id: 'grip', label: 'Хват', kind: 'options', options: [{ id: 'ok' }] }),
+  };
+  for (const [name, p] of Object.entries(bad)) {
+    const r = parsePackage(JSON.stringify(p));
+    assert.equal(r.ok, false, `${name} мав бути відкинутий`);
+    assert.match(r.error, BROKEN);
+  }
+  const cardio = withSets([{ minutes: 25, km: 4.5, kcal: null }]);
+  assert.equal(parsePackage(JSON.stringify(cardio)).ok, true, 'кардіо-підхід приймається');
+  const legs = withSets([{ reps: 10, weight: 60, leg: 'left', adj: { handle: 'rope' }, feel: 4 }]);
+  assert.equal(parsePackage(JSON.stringify(legs)).ok, true, 'legs + adj + feel приймаються');
+});

@@ -162,3 +162,17 @@ test('кросовер: зведення — дві серії Л і П, тяг�
   ]);
   assert.deepEqual(rope.series.map((s) => [s.key, s.points.map((p) => [p.y, p.label])]), [['weight', [[40, '×10']]]]);
 });
+
+import { pickDateTicks } from '../src/ui/chart.js';
+
+test('pickDateTicks: близькі дати на осі X не накладаються одна на одну', () => {
+  const day = (d) => Date.UTC(2026, 9, d);
+  const days = [day(1), day(17), day(18)]; // 17 і 18 стоять впритул біля правого краю
+  const xOf = (t) => 58 + ((t - days[0]) / (days[2] - days[0])) * 272;
+  const ticks = pickDateTicks(days, xOf, { minGap: 46 });
+  assert.deepEqual(ticks, [day(1), day(18)], '17.10 пропущено, щоб не налізло на 18.10');
+  // рівномірні дати лишаються всі
+  const spread = [day(1), day(10), day(20), day(30)];
+  const xSpread = (t) => 58 + ((t - spread[0]) / (spread[3] - spread[0])) * 272;
+  assert.deepEqual(pickDateTicks(spread, xSpread, { minGap: 46 }), spread);
+});

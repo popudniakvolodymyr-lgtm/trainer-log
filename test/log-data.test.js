@@ -190,3 +190,48 @@ test('deleteSet м\'який: прибирає один підхід; остан
   assert.ok(store.rows.has('a'), 'запис лишився — видалення поїде у файлі обміну');
   assert.deepEqual(await listSessions(store, 'c1'), []);
 });
+
+import { deleteClient } from '../src/ui/log-data.js';
+
+test('byClient використовується, коли є у сховищі; deleteClient видаляє клієнта атомарно через applyChanges', async () => {
+  const db = {
+    clients: new Map([['c1', { id: 'c1', name: 'Олена', updatedAt: 1 }], ['c2', { id: 'c2', name: 'Іван', updatedAt: 1 }]]),
+    sessions: new Map([
+      ['s1', { id: 's1', clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a', date: '2026-10-18', sets: [{ reps: 10, weight: 40 }], updatedAt: 10 }],
+      ['s2', { id: 's2', clientId: 'c2', equipmentId: 'eq-03', exerciseId: 'eq-03-a', date: '2026-10-18', sets: [{ reps: 8, weight: 50 }], updatedAt: 10 }],
+    ]),
+    settings: new Map([
+      ['c1|eq-03-a|seat', { id: 'c1|eq-03-a|seat', clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a', adjustmentId: 'seat', value: 3, updatedAt: 10 }],
+    ]),
+  };
+  let byClientCalls = 0;
+  let applyCalls = 0;
+  const indexedStore = {
+    async all() { throw new Error('має читати через byClient, а не повним all()'); },
+    async byClient(kind, clientId, { withDeleted = false } = {}) {
+      byClientCalls++;
+      return [...db[kind].values()].filter((x) => x.clientId === clientId && (withDeleted || !x.deleted));
+    },
+    async get(kind, id) { return db[kind].get(id) || null; },
+    async applyChanges(changes) {
+      applyCalls++;
+      for (const k of ['clients', 'sessions', 'settings']) {
+        for (const rec of changes[k] || []) db[k].set(rec.id, rec);
+      }
+    },
+  };
+  const listed = await listSessions(indexedStore, 'c1');
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].id, 's1');
+  const vals = await settingValues(indexedStore, 'c1', 'eq-03-a');
+  assert.deepEqual(vals, { seat: 3 });
+  assert.equal(byClientCalls, 2);
+
+  await deleteClient(indexedStore, 'c1');
+  assert.equal(applyCalls, 1, 'одна атомарна транзакція applyChanges');
+  assert.equal(db.clients.get('c1').deleted, true);
+  assert.equal(db.sessions.get('s1').deleted, true);
+  assert.equal(db.settings.get('c1|eq-03-a|seat').deleted, true);
+  assert.equal(db.clients.get('c2').deleted, undefined, 'інший клієнт не зачеплений');
+  assert.equal(db.sessions.get('s2').deleted, undefined);
+});

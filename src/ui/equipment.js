@@ -50,6 +50,7 @@ const kindText = (a) => {
 function openEditor(store, initial, onDone) {
   let eq = initial;
   let changed = false;
+  let handle = null;
   const body = h('div', { class: 'eq-editor' });
 
   async function commit(fn, okText = 'Збережено') {
@@ -69,6 +70,8 @@ function openEditor(store, initial, onDone) {
     }
     eq = (await store.get('equipment', eq.id)) || next;
     changed = true;
+    const titleEl = handle && handle.el.querySelector('.sheet-title');
+    if (titleEl) titleEl.textContent = eq.name;
     draw();
     toast(okText);
     return true;
@@ -180,7 +183,7 @@ function openEditor(store, initial, onDone) {
   }
 
   draw();
-  const handle = sheet(body, { title: eq.name });
+  handle = sheet(body, { title: eq.name });
   handle.closed.then(() => onDone(changed));
   return handle;
 }

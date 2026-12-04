@@ -106,6 +106,7 @@ export function openSetForm({
   let leg = initial && (initial.leg === 'left' || initial.leg === 'right') ? initial.leg : null;
   let side = leg || 'left';
   let legRows = null;
+  let syncLeg = null;
   if (mode === 'legs') {
     const sideSwitch = segmented('Яка нога', [['left', 'Ліва'], ['right', 'Права']], side, (v) => { side = v; leg = v; });
     const showSide = () => { sideSwitch.el.style.display = leg ? '' : 'none'; };
@@ -113,6 +114,13 @@ export function openSetForm({
       leg = v === 'one' ? side : null;
       showSide();
     });
+    syncLeg = (next) => {
+      leg = next && (next.leg === 'left' || next.leg === 'right') ? next.leg : null;
+      if (leg) side = leg;
+      legsSwitch.set(leg ? 'one' : 'both');
+      sideSwitch.set(side);
+      showSide();
+    };
     showSide();
     legRows = h('div', { class: 'log-field' }, legsSwitch.el, sideSwitch.el);
   }
@@ -167,8 +175,9 @@ export function openSetForm({
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   let chosen = { ...(isObj(givenChosen) ? givenChosen : (!isNew && given && isObj(given.adj) ? given.adj : {})) };
   let choicesTouched = false;
-  // chosenFor(date) може читати сховище: збереження дочікується вибору нової дати.
+  // chosenFor(date) може читати сховище: збереження дочікується останнього вибору дати (choicesSeq).
   let pendingChoices = null;
+  let choicesSeq = 0;
   const choiceButtons = [];
   const paintChoices = () => {
     for (const { adjId, optId, btn } of choiceButtons) {
@@ -247,6 +256,7 @@ export function openSetForm({
       showDate();
       if (date !== was && initialFor) {
         initial = prepare(initialFor(date));
+        if (syncLeg) syncLeg(initial);
         for (const f of fields) {
           inputs[f.key].value = startValue(f);
           errors[f.key].textContent = '';
@@ -256,11 +266,14 @@ export function openSetForm({
       // Вибір ручки / хвату — з тієї дати, якщо його ще не змінювали руками.
       if (date !== was && chosenFor && !choicesTouched) {
         const asked = date;
+        const seq = ++choicesSeq;
         pendingChoices = Promise.resolve(chosenFor(date)).then((next) => {
-          if (date !== asked || choicesTouched) return;
+          if (seq !== choicesSeq || date !== asked || choicesTouched) return;
           chosen = { ...(isObj(next) ? next : {}) };
           paintChoices();
-        }).catch((err) => console.error(err));
+        }).catch((err) => console.error(err)).finally(() => {
+          if (seq === choicesSeq) pendingChoices = null;
+        });
       }
     });
     dateRow = h('div', { class: 'log-field' },
@@ -299,7 +312,12 @@ export function openSetForm({
     if (busy) return;
     if (pendingChoices) {
       busy = true;
-      try { await pendingChoices; } finally { busy = false; }
+      try {
+        // Якщо дату змінили ще раз, поки ми чекали, дочекаємося й нового читання.
+        while (pendingChoices) await pendingChoices;
+      } finally {
+        busy = false;
+      }
     }
     const set = collect();
     if (!set) return;

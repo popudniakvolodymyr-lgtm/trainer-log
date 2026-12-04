@@ -26,15 +26,11 @@ const TABS = [['menu', 'Тренажери'], ['today', 'Сьогодні'], ['c
 const eqHref = (clientId, equipmentId, date = null) =>
   `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(equipmentId)}${date ? `?date=${date}` : ''}`;
 
-// Рідкісні (і сховані, на яких є записи клієнта) — сірим, у кінці групи.
-const MUTED_STYLE = { opacity: '0.55', filter: 'grayscale(1)' };
-
 /** Кнопка тренажера: назва (власна) і дрібно — назва з сайту, якщо відрізняється. */
 function equipmentButton(clientId, eq, muted = false, onLeave = null, date = null) {
   const sub = eq.siteName && eq.siteName !== eq.name ? eq.siteName : null;
   return h('a', {
     class: `eq-btn${muted ? ' is-rare' : ''}`, href: eqHref(clientId, eq.id, date), dataset: { eq: eq.id },
-    style: muted ? MUTED_STYLE : null,
     onclick: onLeave,
   },
     h('span', { class: 'eq-ico', 'aria-hidden': 'true', html: equipmentIcon(eq) }),
@@ -133,28 +129,37 @@ function equipmentMenu({ clientId, equipment: all, sessions, search, onLeave, da
   return { body, noMatch, filter };
 }
 
+let dayMenuBusy = false;
 /**
  * «Додати запис на цей день»: панель з меню тренажерів. Вибір тренажера закриває панель (її крок
  * історії знімається) і відкриває тренажер з ?date= новим кроком — «назад» повертає в календар на цей день.
  */
 async function openDayMenu(ctx, client, date, sessions) {
-  const search = searchInput();
-  let handle = null;
-  const go = (e) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    if (!handle) return;
-    const href = e.currentTarget.getAttribute('href');
-    // Прокрутка календаря; поки панель відкрита, це крок панелі — при її закритті стан переноситься в крок картки.
-    patchView(client.id, { scrollY: window.scrollY });
-    handle.close();
-    ctx.navigate(href);
-  };
-  const { body, noMatch } = equipmentMenu({
-    clientId: client.id, equipment: await ctx.store.all('equipment'), sessions, search, onLeave: go, date,
-  });
-  handle = sheet(h('div', { class: 'stack day-menu' }, search, body, noMatch), { title: `Запис на ${formatDate(date)}` });
-  return handle;
+  if (dayMenuBusy) return null;
+  dayMenuBusy = true;
+  try {
+    const search = searchInput();
+    let handle = null;
+    const go = (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (!handle) return;
+      const href = e.currentTarget.getAttribute('href');
+      // Прокрутка календаря; поки панель відкрита, це крок панелі — при її закритті стан переноситься в крок картки.
+      patchView(client.id, { scrollY: window.scrollY });
+      handle.close();
+      ctx.navigate(href);
+    };
+    const { body, noMatch } = equipmentMenu({
+      clientId: client.id, equipment: await ctx.store.all('equipment'), sessions, search, onLeave: go, date,
+    });
+    handle = sheet(h('div', { class: 'stack day-menu' }, search, body, noMatch), { title: `Запис на ${formatDate(date)}` });
+    handle.closed.then(() => { dayMenuBusy = false; });
+    return handle;
+  } catch (err) {
+    dayMenuBusy = false;
+    throw err;
+  }
 }
 
 /** Вкладки «Сьогодні» й «Календар»: перед переходом на тренажер запам'ятовують прокрутку. */

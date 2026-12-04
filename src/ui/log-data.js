@@ -5,12 +5,17 @@ import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
 
+/** Записи клієнта за індексом clientId (якщо сховище має byClient), інакше фільтр по all(). */
+async function forClient(store, kind, clientId, opts) {
+  if (typeof store.byClient === 'function') return store.byClient(kind, clientId, opts);
+  return (await store.all(kind, opts)).filter((x) => x.clientId === clientId);
+}
+
 /** Живі сесії клієнта (за вправою або тренажером), від старих до нових. */
 export async function listSessions(store, clientId, { exerciseId = null, equipmentId = null } = {}) {
-  const all = await store.all('sessions');
+  const all = await forClient(store, 'sessions', clientId);
   return all
-    .filter((s) => s.clientId === clientId
-      && (!exerciseId || s.exerciseId === exerciseId)
+    .filter((s) => (!exerciseId || s.exerciseId === exerciseId)
       && (!equipmentId || s.equipmentId === equipmentId))
     .sort(byDate);
 }
@@ -39,8 +44,8 @@ export function validLogDate(raw, todayStr = today()) {
 
 /** Додає підхід у сесію дня date (за замовчуванням сьогодні) (створює або «оживляє» видалену). → сесія */
 export async function addSet(store, { clientId, equipmentId, exerciseId, set, date = today() }) {
-  const all = await store.all('sessions', { withDeleted: true });
-  const found = all.find((s) => s.clientId === clientId && s.exerciseId === exerciseId && s.date === date);
+  const all = await forClient(store, 'sessions', clientId, { withDeleted: true });
+  const found = all.find((s) => s.exerciseId === exerciseId && s.date === date);
   if (found) {
     const { deleted, ...rest } = found;
     return store.put('sessions', { ...rest, equipmentId, sets: deleted ? [set] : [...found.sets, set] });
@@ -62,10 +67,10 @@ export async function deleteSet(store, session, index) {
 
 /** Значення регулювань клієнта для вправи: {[adjustmentId]: value}. */
 export async function settingValues(store, clientId, exerciseId) {
-  const all = await store.all('settings');
+  const all = await forClient(store, 'settings', clientId);
   const out = {};
   for (const s of all) {
-    if (s.clientId === clientId && s.exerciseId === exerciseId) out[s.adjustmentId] = s.value;
+    if (s.exerciseId === exerciseId) out[s.adjustmentId] = s.value;
   }
   return out;
 }
@@ -127,11 +132,25 @@ export async function saveChoices(store, { clientId, equipmentId, exerciseId, ad
   return n;
 }
 
-/** Видаляє клієнта разом з усіма його сесіями й налаштуваннями (м'яко, щоб видалення передалось при обміні). */
+/** Видаляє клієнта разом з усіма його сесіями й налаштуваннями (м'яко й атомарно, щоб видалення передалось при обміні). */
 export async function deleteClient(store, clientId) {
-  const [sessions, settings] = await Promise.all([store.all('sessions'), store.all('settings')]);
-  for (const s of sessions) if (s.clientId === clientId) await store.remove('sessions', s.id);
-  for (const s of settings) if (s.clientId === clientId) await store.remove('settings', s.id);
+  const [client, sessions, settings] = await Promise.all([
+    typeof store.get === 'function' ? store.get('clients', clientId) : null,
+    forClient(store, 'sessions', clientId),
+    forClient(store, 'settings', clientId),
+  ]);
+  if (typeof store.applyChanges === 'function') {
+    const now = Date.now();
+    const tomb = (rec) => ({ ...rec, deleted: true, updatedAt: Math.max(now, (rec.updatedAt || 0) + 1) });
+    await store.applyChanges({
+      clients: client && !client.deleted ? [tomb(client)] : [],
+      sessions: sessions.map(tomb),
+      settings: settings.map(tomb),
+    });
+    return;
+  }
+  for (const s of sessions) await store.remove('sessions', s.id);
+  for (const s of settings) await store.remove('settings', s.id);
   await store.remove('clients', clientId);
 }
 

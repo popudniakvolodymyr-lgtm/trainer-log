@@ -115,6 +115,17 @@ export async function openStore({
       return withDeleted ? list : list.filter((x) => !x.deleted);
     },
 
+    /** Усі записи клієнта за індексом clientId ('sessions' | 'settings'); без видалених, якщо не {withDeleted:true}. */
+    async byClient(kind, clientId, { withDeleted = false } = {}) {
+      checkKind(kind);
+      if (kind !== 'sessions' && kind !== 'settings') {
+        throw new Error(`Індекс clientId є лише для sessions і settings: ${kind}`);
+      }
+      const tx = db.transaction(kind, 'readonly');
+      const list = await req(tx.objectStore(kind).index('clientId').getAll(clientId));
+      return withDeleted ? list : list.filter((x) => !x.deleted);
+    },
+
     /** Один запис за id (у т.ч. видалений) або null. */
     async get(kind, id) {
       checkKind(kind);

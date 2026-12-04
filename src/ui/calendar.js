@@ -97,6 +97,7 @@ export function calendarView({
         h('h2', null, formatDate(day)),
         dayList({
           clientId, sessions: daySessions(sessions, day), equipment, onLeave,
+          date: canAddOnDay(day, todayStr) && day !== todayStr ? day : null,
           emptyText: 'Цього дня нічого не записано',
         }),
         onAdd && canAddOnDay(day, todayStr)

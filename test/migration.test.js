@@ -629,3 +629,18 @@ test('v1…v4 → v6: старі телефони одразу доходять 
   assert.deepEqual(v1['eq-crossover'], SEED['eq-crossover']);
   assert.deepEqual(v1['eq-07'].adjustments, LEG_CURL6);
 });
+
+test('usedAdj: регулювання, використане в set.adj живої сесії, не прибирається каталогом навіть без settings', () => {
+  const data = {
+    sessions: [
+      { id: 's1', clientId: 'c1', equipmentId: 'eq-18', exerciseId: 'eq-18-a', date: '2026-10-18',
+        sets: [{ reps: 10, weight: 30, adj: { handle: 'rope' } }], updatedAt: 100 },
+      { id: 's2', clientId: 'c1', equipmentId: 'eq-21', exerciseId: 'eq-21-a', date: '2026-10-18',
+        sets: [{ reps: 10, left: 20, right: 20, adj: { grip: 'red' } }], deleted: true, updatedAt: 100 },
+    ],
+    settings: [],
+  };
+  const { byId } = apply(V1(), data);
+  assert.deepEqual(byId['eq-18'].adjustments.map((a) => a.id), ['handle'], 'ручка з живої сесії лишилась');
+  assert.ok(!byId['eq-21'].adjustments.some((a) => a.id === 'grip'), 'видалена сесія не тримає старе регулювання');
+});
