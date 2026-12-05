@@ -639,6 +639,7 @@ function baseFrame(S, x0, x1, hz, cross = []) {
 const legPress = artModule({
   id: 'leg-press',
   label: 'Схема тренажера «Жим ногами лежачи»',
+  image: 'images/schemes/leg-press.webp',
   view: [40, 16],
   build(S) {
     const d = unit([1, 1, 0]); // уздовж напрямних, 45°
@@ -778,11 +779,11 @@ function hipMachine(S, adduction) {
 }
 
 const hipAdduction = artModule({
-  id: 'hip-adduction', label: 'Схема тренажера «Зведення ніг»', view: [-64, 50],
+  id: 'hip-adduction', label: 'Схема тренажера «Зведення ніг»', image: 'images/schemes/hip-adduction.webp', view: [-64, 50],
   build(S) { hipMachine(S, true); },
 });
 const hipAbduction = artModule({
-  id: 'hip-abduction', label: 'Схема тренажера «Розведення ніг»', view: [-64, 50],
+  id: 'hip-abduction', label: 'Схема тренажера «Розведення ніг»', image: 'images/schemes/hip-abduction.webp', view: [-64, 50],
   build(S) { hipMachine(S, false); },
 });
 
@@ -793,6 +794,7 @@ const hipAbduction = artModule({
 const hackSquat = artModule({
   id: 'hack-squat',
   label: 'Схема тренажера «Гак-машина»: обличчям до тренажера, плечі під валиками',
+  image: 'images/schemes/hack-squat.webp',
   view: [-22, 20],
   build(S) {
     baseFrame(S, -22, 116, 30, [-18, 112]);
