@@ -10,49 +10,16 @@
 // 3D-цеглинки експортуються для butterfly.js і low-row.js; lever-pulldown.js реекспортує свою схему звідси.
 // Сховані в каталозі (№1, №13, №23) схем не мають — для них заглушка.
 
-import { C, el, esc, text, svgRoot, wrapText } from './svg.js';
+import { C, el, esc, text, imageArt } from './svg.js';
 import { handleArt } from './handles.js';
+import { DUMBBELLS } from './dumbbells.js';
 
-// --- 2D-цеглинки старого контракту (гантелі) ---
-const W = 360;
-const FLOOR = 300;
-const SKIN = '#e6c3a6';
-const SKIN_EDGE = '#b9906f';
-const CLOTH = '#5d6973';
-const CLOTH_FAR = '#8d98a2';
-const SHOE = '#2b3230';
-const ARM = '#414c55';        // ближня рука — темніша, щоб було видно на тлі тулуба
-const MOVE = '#c2410c';        // стрілка руху
-
-// --- геометрія ---
+// --- спільні 2D-хелпери для PICKERS ---
 const r1 = (n) => Math.round(n * 10) / 10;
 const pts = (list) => list.map((p) => `${r1(p[0])},${r1(p[1])}`).join(' ');
-const add = (p, dx, dy) => [p[0] + dx, p[1] + dy];
-
-/** Суглоб між a і b (дві ланки l1, l2); side — куди згинати: 'up' | 'down' | 'left' | 'right'. */
-function bend(a, b, l1, l2, side) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const d = Math.hypot(dx, dy) || 1;
-  if (d >= l1 + l2 - 0.5) return [a[0] + (dx / d) * l1, a[1] + (dy / d) * l1];
-  const cos = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
-  const t = Math.acos(Math.max(-1, Math.min(1, cos)));
-  const base = Math.atan2(dy, dx);
-  const c1 = [a[0] + Math.cos(base + t) * l1, a[1] + Math.sin(base + t) * l1];
-  const c2 = [a[0] + Math.cos(base - t) * l1, a[1] + Math.sin(base - t) * l1];
-  const score = { up: (p) => -p[1], down: (p) => p[1], left: (p) => -p[0], right: (p) => p[0] }[side];
-  return score(c1) >= score(c2) ? c1 : c2;
-}
-
-// --- цеглинки ---
 const line = (a, b, w, color, extra = {}) => el('line', {
   x1: r1(a[0]), y1: r1(a[1]), x2: r1(b[0]), y2: r1(b[1]),
   stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', ...extra,
-});
-const bar = (a, b, w, color, edge = null) => (edge ? line(a, b, w + 3, edge) : '') + line(a, b, w, color);
-const poly = (list, w, color, extra = {}) => el('polyline', {
-  points: pts(list), fill: 'none', stroke: color, 'stroke-width': w,
-  'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra,
 });
 const path = (d, w, color, extra = {}) => el('path', {
   d, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra,
@@ -60,69 +27,6 @@ const path = (d, w, color, extra = {}) => el('path', {
 const dot = (p, r, fill, stroke = null, sw = 2) => el('circle', {
   cx: r1(p[0]), cy: r1(p[1]), r, fill, stroke, 'stroke-width': stroke ? sw : null,
 });
-const floorLine = (y = FLOOR, x2 = W - 8) => el('line', { x1: 8, y1: y + 1, x2, y2: y + 1, stroke: C.floor, 'stroke-width': 3 });
-const pad = (x, y, w, h, extra = {}) => el('rect', {
-  x, y, width: w, height: h, rx: Math.min(w, h) / 2, fill: C.pad, stroke: C.padEdge, 'stroke-width': 1.5, ...extra,
-});
-const title = (s, x = 14, y = 24) => text(x, y, s, { 'font-size': 13.5, 'font-weight': 700, fill: C.muted });
-
-/** Стрілка руху: пряма [a, b] або крива [a, керівна, b]. */
-function arrow(list, color = MOVE, w = 4) {
-  const b = list[list.length - 1];
-  const from = list[list.length - 2];
-  const ang = Math.atan2(b[1] - from[1], b[0] - from[0]);
-  const hl = 12;
-  const tip = [b[0] - hl * 0.6 * Math.cos(ang), b[1] - hl * 0.6 * Math.sin(ang)];
-  const p1 = [b[0] - hl * Math.cos(ang - 0.5), b[1] - hl * Math.sin(ang - 0.5)];
-  const p2 = [b[0] - hl * Math.cos(ang + 0.5), b[1] - hl * Math.sin(ang + 0.5)];
-  const d = list.length === 3
-    ? `M${r1(list[0][0])} ${r1(list[0][1])} Q${r1(list[1][0])} ${r1(list[1][1])} ${r1(tip[0])} ${r1(tip[1])}`
-    : `M${r1(list[0][0])} ${r1(list[0][1])} L${r1(tip[0])} ${r1(tip[1])}`;
-  return el('g', { class: 'sc-move' }, path(d, w, color) + el('polygon', { points: pts([b, p1, p2]), fill: color }));
-}
-
-/**
- * Людина. limbs: arms/legs — масиви {from?, mid, end, far?, toe?}; far — дальня (світліша) кінцівка.
- * Порядок малювання: дальні кінцівки, ноги, тулуб, голова, ближні руки.
- */
-function person({ head, neck, hip, arms = [], legs = [], torso = 25 }) {
-  const out = [];
-  const leg = (l, color) => poly([l.from || hip, l.mid, l.end], 15, color) + (l.toe ? bar(l.end, l.toe, 9, SHOE) : '');
-  const arm = (a, color) => poly([a.from || neck, a.mid, a.end], 10, color) + dot(a.end, 5.5, SKIN);
-  const nearArm = (a) => arm(a, ARM);
-  for (const l of legs.filter((x) => x.far)) out.push(leg(l, CLOTH_FAR));
-  for (const a of arms.filter((x) => x.far)) out.push(arm(a, CLOTH_FAR));
-  for (const l of legs.filter((x) => !x.far)) out.push(leg(l, CLOTH));
-  out.push(bar(hip, neck, torso, CLOTH));
-  out.push(bar(neck, head, 9, SKIN));
-  out.push(dot(head, 12.5, SKIN, SKIN_EDGE, 1.2));
-  for (const a of arms.filter((x) => !x.far)) out.push(nearArm(a));
-  return out.join('');
-}
-
-/** Людина сидить обличчям до нас: центр cx, таз на висоті hipY, кисті hands [права, ліва] (права — праворуч). */
-function seatedFront({ cx, hipY, hands, floor = FLOOR, armBend = 'down', elbowOut = 0 }) {
-  const neck = [cx, hipY - 58];
-  const head = [cx, hipY - 78];
-  const out = [];
-  for (const s of [-1, 1]) {
-    const hip = [cx + s * 13, hipY];
-    const knee = [cx + s * 24, hipY + 12];
-    const ankle = [cx + s * 28, floor - 8];
-    out.push(bar(hip, knee, 20, CLOTH_FAR) + bar(knee, ankle, 14, CLOTH) + bar(ankle, add(ankle, s * 6, 2), 11, SHOE));
-  }
-  out.push(el('rect', { x: cx - 19, y: hipY - 60, width: 38, height: 66, rx: 12, fill: CLOTH }));
-  out.push(bar(neck, head, 9, SKIN));
-  out.push(dot(head, 13, SKIN, SKIN_EDGE, 1.2));
-  for (const s of [1, -1]) {
-    const sh = [cx + s * 21, hipY - 52];
-    const hand = s === 1 ? hands[0] : hands[1];
-    let mid = bend(sh, hand, 34, 32, armBend);
-    if (elbowOut) mid = [mid[0] + s * elbowOut, mid[1]];
-    out.push(poly([sh, mid, hand], 10, CLOTH) + dot(hand, 5.5, SKIN));
-  }
-  return out.join('');
-}
 
 // ======================================================================
 // 3D-цеглинки для малюнків у ракурсі ¾
@@ -154,29 +58,30 @@ export function tone(hex, k) {
   return `#${rgb(hex).map((c) => Math.round(c + (to - c) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Палітра (як на фото залу): графітові рами, помаранчеві важелі ARP, сіро-зелені подушки SHUA.
+// Палітра (єдина з legs.js): студійний графіт, фірмовий оранжевий ARP, глибокий хвойний SHUA, спортивний атлет.
 export const P3 = {
-  bg: '#f8faf9',
-  floor: '#e2e8e4',
-  frame: '#4b555a',
-  panel: '#b4bcb7',      // сіра панель стійки з вагою SHUA
-  panelArp: '#a3aaae',   // сіра панель ARP
-  padShua: '#46685c',
-  pad: '#2f3537',        // чорні подушки ARP
-  orange: '#f07f22',
-  metal: '#c9d1d4',
-  rubber: '#26292b',
-  plate: '#2c3133',
+  bg: '#f4f7fa',
+  floor: '#dfe6ec',
+  frame: '#37414a',
+  panel: '#c5cfd6',      // матова панель стійки з вагою SHUA
+  panelArp: '#bcc7cf',   // матова панель ARP
+  padShua: '#2d4740',
+  pad: '#252c33',        // вугільна шкіра подушок ARP
+  orange: '#f26a1b',
+  metal: '#d5dde3',
+  rubber: '#1f252a',
+  plate: '#23292f',
   plateGreen: '#2f9e44',
-  cable: '#66727a',
+  cable: '#5a6672',
   pin: '#d64545',
-  shirt: '#4d74aa',
-  pants: '#36414f',
-  skin: '#e9c5a5',
-  hair: '#4a382c',
-  shoe: '#22272a',
+  shirt: '#266378',
+  pants: '#2f3844',
+  skin: '#e6bc9a',
+  hair: '#2b2420',
+  shoe: '#eef2f5',
 };
 const FR = P3.frame;
+let activeSchemeId = null;
 
 /**
  * Сцена: yaw — поворот камери від «прямо спереду» до правого боку людини, pitch — кут згори.
@@ -204,7 +109,7 @@ export function scene3d({ yaw = 32, pitch = 22, mini = false } = {}) {
 
 const lit = (S, n, color) => {
   const k = vDot(n, S.L);
-  return tone(color, k >= 0 ? k * 0.26 : k * 0.42);
+  return tone(color, k >= 0 ? k * 0.28 + 0.03 : k * 0.34);
 };
 const ptsT = (T, list) => list.map((p) => `${T.X(p)},${T.Y(p)}`).join(' ');
 
@@ -220,14 +125,17 @@ export function hexa(S, c8, color, o = {}) {
     if (vDot(n, vSub(vAvg(q), center)) < 0) n = vMul(n, -1);
     if (vDot(n, S.D) > 0.015) faces.push({ p: q.map(S.P), fill: lit(S, n, color) });
   }
-  const edge = o.edge || tone(color, -0.45);
+  const edge = o.edge || tone(color, -0.42);
   // soft — м'які обриси (тулуб людини): обведення кольором грані, заокруглені кути
-  const sw = (T) => (T.mini ? T.grow : o.soft ? r1(o.soft * T.s) : 0.8);
+  const sw = (T) => (T.mini ? T.grow : o.soft ? r1(o.soft * T.s) : 0.7);
   return S.add({
     pts: c8.map(S.P), m: o.soft ? o.soft / 2 : 0, z: S.Z(center) + (o.bias || 0), layer: o.layer ?? 1, kind: o.kind,
     svg: (T) => faces.map((f) => el('polygon', {
       points: ptsT(T, f.p), fill: f.fill,
-      stroke: T.mini || o.soft ? f.fill : edge, 'stroke-width': sw(T), 'stroke-linejoin': 'round',
+      stroke: T.mini || o.soft ? f.fill : edge,
+      'stroke-width': sw(T),
+      'stroke-opacity': T.mini || o.soft ? null : 0.38,
+      'stroke-linejoin': 'round',
     })).join(''),
   });
 }
@@ -265,7 +173,7 @@ export function beams(S, list, w, h, color, o = {}) {
   for (let i = 0; i < list.length - 1; i++) beam(S, list[i], list[i + 1], w, h, color, o);
 }
 
-/** Кругла труба (ручки, троси, кінцівки) — товста лінія з обведенням і відблиском. */
+/** Кругла труба (ручки, троси, рами) — зі студійним бліком, без грубого чорного контуру. */
 export function tube(S, q, w, color, o = {}) {
   const p = q.map(S.P);
   return S.add({
@@ -274,15 +182,75 @@ export function tube(S, q, w, color, o = {}) {
     svg: (T) => {
       const W = r1(Math.max(w * T.s * (T.mini ? 1.5 : 1), T.mini ? 2.2 : 1));
       const d = `M${p.map((x) => `${T.X(x)} ${T.Y(x)}`).join(' L')}`;
-      let out = (o.edge === false ? '' : path(d, r1(W + (T.mini ? 0 : 1.7)), o.edgeColor || tone(color, -0.45)))
+      let out = (o.edge === false || T.mini ? '' : path(d, r1(W + 0.9), o.edgeColor || tone(color, -0.42), { 'stroke-opacity': 0.36 }))
         + path(d, W, color);
-      if (!T.mini && W >= 4.5 && o.shine !== false) {
+      if (!T.mini && W >= 3.2 && o.shine !== false) {
+        const shD = `M${p.map((x) => `${r1(T.X(x) + W * 0.16)} ${r1(T.Y(x) + W * 0.16)}`).join(' L')}`;
+        out += path(shD, r1(W * 0.28), tone(color, -0.22), { 'stroke-opacity': 0.4 });
         const dx = -W * 0.2;
-        const dy = -W * 0.16;
+        const dy = -W * 0.18;
         const d2 = `M${p.map((x) => `${r1(T.X(x) + dx)} ${r1(T.Y(x) + dy)}`).join(' L')}`;
-        out += path(d2, r1(W * 0.26), tone(color, 0.32), { opacity: 0.7 });
+        out += path(d2, r1(W * 0.25), tone(color, 0.36), { 'stroke-opacity': 0.62 });
       }
       return out;
+    },
+  });
+}
+
+/** Конічна анатомічна ланка (від a шириною w1 до b шириною w2) зі студійною світлотінню. */
+function taper3(S, a, b, w1, w2, color, o = {}) {
+  const pa = S.P(a);
+  const pb = S.P(b);
+  return S.add({
+    pts: [pa, pb], m: Math.max(w1, w2) / 2,
+    z: (o.at ? S.Z(o.at) : (S.Z(a) + S.Z(b)) / 2) + (o.bias || 0),
+    layer: o.layer ?? 1, kind: o.kind,
+    svg: (T) => {
+      const A = [T.X(pa), T.Y(pa)];
+      const B = [T.X(pb), T.Y(pb)];
+      const R1 = (w1 * T.s) / 2;
+      const R2 = (w2 * T.s) / 2;
+      const dx = B[0] - A[0];
+      const dy = B[1] - A[1];
+      const l = Math.hypot(dx, dy);
+      if (l < 0.8) return el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(Math.max(R1, R2)), fill: color });
+      let nx = -dy / l;
+      let ny = dx / l;
+      if (ny > 0 || (Math.abs(ny) < 1e-3 && nx > 0)) { nx = -nx; ny = -ny; }
+      const polyPts = (list) => list.map((pt) => `${r1(pt[0])},${r1(pt[1])}`).join(' ');
+      const q = [
+        [A[0] + nx * R1, A[1] + ny * R1],
+        [B[0] + nx * R2, B[1] + ny * R2],
+        [B[0] - nx * R2, B[1] - ny * R2],
+        [A[0] - nx * R1, A[1] - ny * R1],
+      ];
+      const edge = tone(color, -0.4);
+      const out = [
+        el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(R1 + 0.35), fill: edge, 'fill-opacity': 0.24 }),
+        el('circle', { cx: r1(B[0]), cy: r1(B[1]), r: r1(R2 + 0.35), fill: edge, 'fill-opacity': 0.24 }),
+        el('polygon', { points: polyPts(q), fill: color, stroke: edge, 'stroke-width': 0.65, 'stroke-opacity': 0.22, 'stroke-linejoin': 'round' }),
+        el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(R1), fill: color }),
+        el('circle', { cx: r1(B[0]), cy: r1(B[1]), r: r1(R2), fill: color }),
+      ];
+      if (!T.mini && o.shine !== false && Math.max(R1, R2) > 2.2) {
+        const a2 = [A[0] + dx * 0.08, A[1] + dy * 0.08];
+        const b2 = [B[0] - dx * 0.08, B[1] - dy * 0.08];
+        const shQ = [
+          [a2[0] - nx * R1 * 0.24, a2[1] - ny * R1 * 0.24],
+          [b2[0] - nx * R2 * 0.24, b2[1] - ny * R2 * 0.24],
+          [b2[0] - nx * R2 * 0.88, b2[1] - ny * R2 * 0.88],
+          [a2[0] - nx * R1 * 0.88, a2[1] - ny * R1 * 0.88],
+        ];
+        out.push(el('polygon', { points: polyPts(shQ), fill: tone(color, -0.18), 'fill-opacity': 0.24 }));
+        const hlQ = [
+          [a2[0] + nx * R1 * 0.72, a2[1] + ny * R1 * 0.72],
+          [b2[0] + nx * R2 * 0.72, b2[1] + ny * R2 * 0.72],
+          [b2[0] + nx * R2 * 0.26, b2[1] + ny * R2 * 0.26],
+          [a2[0] + nx * R1 * 0.26, a2[1] + ny * R1 * 0.26],
+        ];
+        out.push(el('polygon', { points: polyPts(hlQ), fill: tone(color, 0.28), 'fill-opacity': 0.2 }));
+      }
+      return out.join('');
     },
   });
 }
@@ -317,23 +285,35 @@ export function disc(S, c, n, r, color, o = {}) {
       points: ptsT(T, q), fill: side, stroke: side, 'stroke-width': T.mini ? T.grow : 0.6, 'stroke-linejoin': 'round',
     })).join('')
       + el('polygon', {
-        points: ptsT(T, fp), fill: color, stroke: T.mini ? color : tone(color, -0.5),
-        'stroke-width': T.mini ? T.grow : 0.8, 'stroke-linejoin': 'round',
+        points: ptsT(T, fp), fill: lit(S, nn, color), stroke: T.mini ? color : tone(color, -0.45),
+        'stroke-width': T.mini ? T.grow : 0.7, 'stroke-opacity': T.mini ? null : 0.45, 'stroke-linejoin': 'round',
       })
-      + (inner && !T.mini ? el('polygon', { points: ptsT(T, inner), fill: 'none', stroke: tone(color, 0.16), 'stroke-width': 1.2 }) : '')
-      + (hub ? el('polygon', { points: ptsT(T, hub), fill: P3.metal, stroke: tone(P3.metal, -0.45), 'stroke-width': T.mini ? 0.5 : 0.8 }) : ''),
+      + (inner && !T.mini ? el('polygon', { points: ptsT(T, inner), fill: 'none', stroke: tone(color, 0.22), 'stroke-width': 1.1, 'stroke-opacity': 0.65 }) : '')
+      + (hub ? el('polygon', { points: ptsT(T, hub), fill: P3.metal, stroke: tone(P3.metal, -0.4), 'stroke-width': T.mini ? 0.5 : 0.7, 'stroke-opacity': 0.6 }) : ''),
   });
 }
 
-/** Куля (голова, кисть, ручка-фіксатор). */
+/** Куля (голова, кисть, плече, ручка-фіксатор) зі студійним об'ємом. */
 export function ball(S, c, r, color, o = {}) {
   const p = S.P(c);
   return S.add({
     pts: [p], m: r, z: S.Z(c) + (o.bias || 0), layer: o.layer ?? 1, kind: o.kind,
-    svg: (T) => el('circle', {
-      cx: T.X(p), cy: T.Y(p), r: r1(r * T.s * (T.mini ? 1.3 : 1)), fill: color,
-      stroke: o.edge === false ? null : tone(color, -0.42), 'stroke-width': o.edge === false ? null : 0.8,
-    }),
+    svg: (T) => {
+      const cx = T.X(p);
+      const cy = T.Y(p);
+      const R = r1(r * T.s * (T.mini ? 1.3 : 1));
+      let out = el('circle', {
+        cx, cy, r: R, fill: color,
+        stroke: o.edge === false || T.mini ? null : tone(color, -0.4),
+        'stroke-width': o.edge === false || T.mini ? null : 0.65,
+        'stroke-opacity': o.edge === false || T.mini ? null : 0.3,
+      });
+      if (!T.mini && o.shine !== false && R >= 3) {
+        out += el('circle', { cx: r1(cx + R * 0.14), cy: r1(cy + R * 0.18), r: r1(R * 0.72), fill: tone(color, -0.18), 'fill-opacity': 0.22 })
+          + el('circle', { cx: r1(cx - R * 0.28), cy: r1(cy - R * 0.3), r: r1(R * 0.4), fill: tone(color, 0.36), 'fill-opacity': 0.46 });
+      }
+      return out;
+    },
   });
 }
 
@@ -343,18 +323,27 @@ export function flat(S, q, fill, o = {}) {
   return S.add({
     pts: p, z: (o.at ? S.Z(o.at) : S.Z(vAvg(q))) + (o.bias || 0), layer: o.layer ?? 1, kind: o.kind,
     svg: (T) => el('polygon', {
-      points: ptsT(T, p), fill, stroke: o.stroke || null, 'stroke-width': o.stroke ? 0.8 : null, 'stroke-linejoin': 'round',
+      points: ptsT(T, p), fill, stroke: o.stroke || null, 'stroke-width': o.stroke ? 0.7 : null,
+      'stroke-opacity': o.stroke ? 0.45 : null, 'stroke-linejoin': 'round',
     }),
   });
 }
 
-/** Тінь під тренажером (еліпс на підлозі). */
+/** М'яка студійна тінь під тренажером (подвійний розмитий еліпс на підлозі). */
 export function floorShadow(S, cx, cy, rx, ry) {
-  const q = Array.from({ length: 32 }, (_, i) => {
-    const t = (i / 32) * Math.PI * 2;
-    return [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry, 0];
+  const ring = (kx, ky) => Array.from({ length: 28 }, (_, i) => {
+    const t = (i / 28) * Math.PI * 2;
+    return [cx + Math.cos(t) * rx * kx, cy + Math.sin(t) * ry * ky, 0];
   });
-  return flat(S, q, P3.floor, { layer: 0 });
+  const outer = ring(1.06, 1.06).map(S.P);
+  const inner = ring(0.74, 0.74).map(S.P);
+  return S.add({
+    pts: outer, z: S.Z([cx, cy, 0]), layer: 0,
+    svg: (T) => (T.mini
+      ? el('polygon', { points: ptsT(T, outer), fill: P3.floor })
+      : el('polygon', { points: ptsT(T, outer), fill: '#182430', 'fill-opacity': 0.09, filter: T.shadow })
+        + el('polygon', { points: ptsT(T, inner), fill: '#182430', 'fill-opacity': 0.08, filter: T.shadow })),
+  });
 }
 
 /** Трос — тонка лінія. */
@@ -382,13 +371,25 @@ export function tower(S, lo, hi, panel = P3.panel) {
     if (vDot(f.n, S.D) <= 0.05) continue;
     const q = f.q(0.4);
     flat(S, q, lit(S, f.n, panel), { stroke: tone(panel, -0.35), bias: 0.6 });
-    // проріз з направляючою стека — деталь (у значку не потрібна)
-    const mid = vLerp(vLerp(q[0], q[1], 0.5), vLerp(q[3], q[2], 0.5), 0.12);
+    // проріз з направляючою і плитками стека — деталь (у значку не потрібна)
+    const bot = vLerp(vLerp(q[0], q[1], 0.5), vLerp(q[3], q[2], 0.5), 0.12);
     const top = vLerp(vLerp(q[0], q[1], 0.5), vLerp(q[3], q[2], 0.5), 0.86);
-    const p = [S.P(mid), S.P(top)];
+    const p = [S.P(bot), S.P(top)];
+    const plates = 8;
+    const plines = [];
+    for (let i = 0; i < plates; i++) {
+      const t = 0.16 + (i / (plates - 1)) * 0.66;
+      const l = vLerp(q[0], q[3], t);
+      const r = vLerp(q[1], q[2], t);
+      plines.push([S.P(vLerp(l, r, 0.16)), S.P(vLerp(l, r, 0.84))]);
+    }
     S.add({
       pts: p, z: S.Z(vAvg(q)) + 0.8, kind: 'detail',
-      svg: (T) => el('line', { x1: T.X(p[0]), y1: T.Y(p[0]), x2: T.X(p[1]), y2: T.Y(p[1]), stroke: tone(panel, -0.55), 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
+      svg: (T) => plines.map(([a, b]) => el('line', {
+        x1: T.X(a), y1: T.Y(a), x2: T.X(b), y2: T.Y(b),
+        stroke: tone(panel, -0.35), 'stroke-width': 1.2, 'stroke-opacity': 0.65,
+      })).join('')
+        + el('line', { x1: T.X(p[0]), y1: T.Y(p[0]), x2: T.X(p[1]), y2: T.Y(p[1]), stroke: tone(panel, -0.58), 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
     });
   }
 }
@@ -452,44 +453,49 @@ export function human(S, o) {
   const zTorso = S.Z(torsoCenter);
   const shade = (q, color) => (S.Z(q) < zTorso - 6 ? tone(color, -0.16) : color);
 
-  // таз (штани) і тулуб (футболка) — об'ємні
+  // таз (штани) і атлетичний V-подібний тулуб (футболка) — м'які обриси
   const corner = (base, hw, hd, i) => vAdd(vAdd(base, vMul(right, i & 1 ? hw : -hw)), vMul(fwd, i & 2 ? hd : -hd));
   const hexOf = (b0, b1, w0, w1, d0, d1) => Array.from({ length: 8 }, (_, i) => (i & 4 ? corner(b1, w1, d1, i) : corner(b0, w0, d0, i)));
-  hexa(S, hexOf(at(-6), at(10), 11.5, 12.5, 9, 9), P3.pants, { kind, soft: 3 });
-  hexa(S, hexOf(at(7), at(47), 12.5, 15.5, 8.5, 9), P3.shirt, { kind, bias: 0.5, soft: 4 });
+  hexa(S, hexOf(at(-6), at(10), 12.2, 12.6, 8.8, 8.8), P3.pants, { kind, soft: 4 });
+  hexa(S, hexOf(at(7), at(47), 12.4, 16.4, 8.4, 9.2), P3.shirt, { kind, bias: 0.5, soft: 4.5 });
 
   for (const s of [1, -1]) {
     const side = vMul(right, s);
-    const sh = vAdd(vAdd(chest, vMul(side, 16)), vMul(t, -2));
-    const hip = vAdd(pel, vMul(side, 8.5));
+    const sh = vAdd(vAdd(chest, vMul(side, 16.2)), vMul(t, -2.2));
+    const hip = vAdd(pel, vMul(side, 8.6));
     const hand = o.hand(s);
     const ankle = o.ankle(s);
     const elbow = o.elbow ? o.elbow(s) : ik(sh, hand, 28, 27, o.elbowPole ? o.elbowPole(s) : [s, 0, -1]);
     const knee = o.knee ? o.knee(s) : ik(hip, ankle, 45, 44, o.kneePole ? o.kneePole(s) : [0, 0.4, 1]);
     const toeDir = vNorm(o.toe ? o.toe(s) : f);
     const toe = vAdd(ankle, vMul(toeDir, 15));
-    // ноги
-    tube(S, [hip, knee], 13.5, shade(vLerp(hip, knee, 0.5), P3.pants), { kind });
-    tube(S, [knee, ankle], 10.5, shade(vLerp(knee, ankle, 0.5), P3.pants), { kind });
-    tube(S, [vSub(ankle, vMul(toeDir, 3)), toe], 9.5, P3.shoe, { kind, shine: false });
-    // руки: рукав, плече, передпліччя, кисть
+    // ноги: конічні стегно й гомілка, світлі кросівки з темною підошвою
+    taper3(S, hip, knee, 15.2, 10.8, shade(vLerp(hip, knee, 0.5), P3.pants), { kind });
+    taper3(S, knee, ankle, 10.6, 6.8, shade(vLerp(knee, ankle, 0.5), P3.pants), { kind });
+    const heel = vSub(ankle, vMul(toeDir, 3));
+    taper3(S, vAdd(heel, [0, 0, -1.6]), vAdd(toe, [0, 0, -1.6]), 8.0, 6.8, '#22282e', { kind, shine: false });
+    taper3(S, heel, toe, 8.2, 6.6, shade(ankle, P3.shoe), { kind, shine: false });
+    // руки: округла дельта, короткий рукав, конічні плече й передпліччя, кисть
     const sleeve = vLerp(sh, elbow, 0.42);
-    tube(S, [sh, sleeve], 11.5, shade(sh, P3.shirt), { kind, bias: 0.4 });
-    tube(S, [sleeve, elbow], 8.6, shade(elbow, P3.skin), { kind });
-    tube(S, [elbow, hand], 8, shade(vLerp(elbow, hand, 0.5), P3.skin), { kind });
-    ball(S, hand, 4.6, shade(hand, P3.skin), { kind, bias: 2 });
+    const shCol = shade(sh, P3.shirt);
+    ball(S, sh, 5.6, shCol, { kind, edge: false, shine: false, bias: 0.3 });
+    taper3(S, sh, sleeve, 11.0, 9.2, shCol, { kind, bias: 0.4 });
+    taper3(S, sleeve, elbow, 8.8, 7.6, shade(elbow, P3.skin), { kind });
+    taper3(S, elbow, hand, 7.6, 5.4, shade(vLerp(elbow, hand, 0.5), P3.skin), { kind });
+    ball(S, hand, 4.3, shade(hand, P3.skin), { kind, bias: 2 });
   }
-  // шия і голова (волосся ззаду — видно, куди дивиться людина)
-  tube(S, [neckBase, at(57)], 9, P3.skin, { kind, shine: false });
-  ball(S, vAdd(vAdd(head, vMul(fwd, -2.6)), vMul(t, 1.6)), 11, P3.hair, { kind, edge: false });
-  ball(S, vAdd(head, vMul(fwd, 1.2)), 10, P3.skin, { kind, bias: 0.2 });
+  // шия і скульптурна голова (волосся ззаду — видно, куди дивиться людина)
+  taper3(S, neckBase, at(57.5), 8.6, 7.4, P3.skin, { kind, shine: false });
+  ball(S, vAdd(vAdd(head, vMul(fwd, -2.5)), vMul(t, 1.7)), 10.6, P3.hair, { kind, edge: false });
+  ball(S, vAdd(head, vMul(fwd, 1.2)), 9.6, P3.skin, { kind, bias: 0.2 });
 }
 
 /**
  * Малюнок сцени: SVG і мітки. Повний — 360 у ширину; значок (mini) — 120×100 без людини й дрібниць.
  */
-export function renderScene(S, label, { maxH = 340 } = {}) {
+export function renderScene(S, label, { maxH = 340, id: givenId = null } = {}) {
   const mini = S.mini;
+  const sid = givenId || S.id || activeSchemeId;
   const items = S.items.filter((it) => !(mini && (it.kind === 'person' || it.kind === 'detail')));
   let x0 = Infinity;
   let y0 = Infinity;
@@ -512,17 +518,29 @@ export function renderScene(S, label, { maxH = 340 } = {}) {
   const H = mini ? 100 : Math.round(bh * s + 2 * pad);
   const ox = (Wd - bw * s) / 2;
   const oy = (H - bh * s) / 2;
+  const shadow = !mini && sid ? `url(#${sid}-sh)` : null;
   const T = {
-    X: (p) => r1((p[0] - x0) * s + ox), Y: (p) => r1((p[1] - y0) * s + oy), s, mini, grow: mini ? 2.2 : 0,
+    X: (p) => r1((p[0] - x0) * s + ox), Y: (p) => r1((p[1] - y0) * s + oy), s, mini, grow: mini ? 2.2 : 0, shadow,
   };
   const sorted = items.map((it, i) => ({ it, i }))
     .sort((a, b) => (a.it.layer - b.it.layer) || (a.it.z - b.it.z) || (a.i - b.i))
     .map((x) => x.it);
   const body = sorted.map((it) => (it.kind === 'person' ? `<g class="sc-person">${it.svg(T)}</g>` : it.svg(T))).join('');
+  const studioBg = !mini && sid
+    ? `<defs>`
+      + `<linearGradient id="${sid}-bg" x1="0" y1="0" x2="0" y2="1">`
+      + '<stop offset="0" stop-color="#ffffff"/><stop offset="0.62" stop-color="#f4f7fa"/><stop offset="1" stop-color="#e8eef3"/></linearGradient>'
+      + `<radialGradient id="${sid}-spot" cx="24%" cy="18%" r="72%">`
+      + '<stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>'
+      + `<filter id="${sid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>`
+      + `</defs>`
+      + el('rect', { x: 0, y: 0, width: Wd, height: H, rx: 16, fill: `url(#${sid}-bg)` })
+      + el('rect', { x: 0, y: 0, width: Wd, height: H, rx: 16, fill: `url(#${sid}-spot)` })
+    : el('rect', { x: 0, y: 0, width: Wd, height: H, rx: 16, fill: P3.bg });
   const head = mini
     ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Wd} ${H}" class="scheme-mini" aria-hidden="true">`
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Wd} ${H}" class="scheme-svg scheme-art" role="img" aria-label="${esc(label)}">`
-      + el('rect', { x: 0, y: 0, width: Wd, height: H, rx: 16, fill: P3.bg });
+      + studioBg;
   const markers = {};
   for (const [id, q] of Object.entries(S.markers)) {
     const p = S.P(q);
@@ -532,20 +550,32 @@ export function renderScene(S, label, { maxH = 340 } = {}) {
 }
 
 /**
- * Модуль схеми нового контракту. build(exerciseId, mini) → {svg, markers} (renderScene).
- * Малюнок і мітки кешуються на вправу.
+ * Модуль схеми нового контракту. build(exerciseId, mini, values) → {svg, markers} (renderScene).
+ * USES — id регулювань, від вибраних значень яких залежить повний малюнок (F6: каретка кросовера);
+ * build отримує лише їх ({} для значка і для модулів без USES). Малюнок і мітки кешуються на
+ * вправу і ці значення.
  */
-export function artModule({ id, ADJUSTMENTS = [], HINTS = {}, PICKERS = {}, build }) {
+export function artModule({ id, ADJUSTMENTS = [], HINTS = {}, PICKERS = {}, USES = [], build }) {
   const cache = new Map();
-  const get = (exerciseId, mini) => {
-    const key = `${exerciseId}|${mini ? 1 : 0}`;
-    if (!cache.has(key)) cache.set(key, build(exerciseId ?? null, !!mini));
+  const get = (exerciseId, mini, values) => {
+    const used = {};
+    if (!mini && values) for (const k of USES) if (values[k] !== undefined && values[k] !== null) used[k] = values[k];
+    const key = `${exerciseId}|${mini ? 1 : 0}|${USES.map((k) => String(used[k] ?? '')).join('|')}`;
+    if (!cache.has(key)) {
+      const prev = activeSchemeId;
+      activeSchemeId = id;
+      try {
+        cache.set(key, build(exerciseId ?? null, !!mini, used));
+      } finally {
+        activeSchemeId = prev;
+      }
+    }
     return cache.get(key);
   };
   return {
     id, ADJUSTMENTS, HINTS, PICKERS,
-    art: ({ exerciseId = null, mini = false } = {}) => get(exerciseId, mini).svg,
-    MARKERS: (exerciseId) => get(exerciseId ?? null, false).markers,
+    art: ({ exerciseId = null, mini = false, values = null } = {}) => get(exerciseId, mini, values).svg,
+    MARKERS: (exerciseId, values = null) => get(exerciseId ?? null, false, values).markers,
   };
 }
 
@@ -668,6 +698,12 @@ const plateChestPress = artModule({
   HINTS: SEAT_HINTS,
   PICKERS: { seat: heightPicker('seat', SEAT_HINTS) },
   build(exerciseId, mini) {
+    if (!mini) {
+      return {
+        svg: imageArt('images/schemes/plate-chest-press.webp', 'Тренажер «Жим у тренажері»: сидячи, ручки біля грудей — жим уперед'),
+        markers: { seat: { x: 198, y: 211 } },
+      };
+    }
     const S = scene3d({ yaw: 28, pitch: 24, mini });
     floorShadow(S, 0, -4, 82, 74);
     baseFrame(S, { x: 42, y0: -62, y1: 54, cross: [-58, 48], mid: [-58, 0] });
@@ -893,6 +929,12 @@ const plateShoulderPress = artModule({
     seat: heightPicker('seat', SEAT_HINTS),
   },
   build(exerciseId, mini) {
+    if (!mini) {
+      return {
+        svg: imageArt('images/schemes/plate-shoulder-press.webp', 'Тренажер «Жим у тренажері сидячи» (плечі): ручки біля плечей — жим угору'),
+        markers: { 'grip-pos': { x: 186, y: 84 }, seat: { x: 232, y: 224 } },
+      };
+    }
     const S = scene3d({ yaw: 26, pitch: 24, mini });
     floorShadow(S, 0, -2, 86, 66);
     baseFrame(S, { x: 60, y0: -42, y1: 44, cross: [-38, 38], mid: [-38, 38] });
@@ -1106,6 +1148,12 @@ export const leverPulldown = artModule({
     roller: heightPicker('roller', ROLLER_HINTS),
   },
   build(exerciseId, mini) {
+    if (!mini) {
+      return {
+        svg: imageArt('images/schemes/lever-pulldown.webp', 'Вертикальна тяга (тяга зверху вниз): ручки-Г над головою, валік на колінах'),
+        markers: { 'grip-pos': { x: 248, y: 52 }, roller: { x: 168, y: 158 } },
+      };
+    }
     const S = scene3d({ yaw: 40, pitch: 22, mini });
     floorShadow(S, 0, 30, 70, 86);
     // основа: поздовжня балка й поперечки
@@ -1202,6 +1250,12 @@ const leverRow = artModule({
   HINTS: SEAT_HINTS,
   PICKERS: { seat: heightPicker('seat', SEAT_HINTS), grip: rowGripPicker },
   build(exerciseId, mini) {
+    if (!mini) {
+      return {
+        svg: imageArt('images/schemes/lever-row.webp', 'Горизонтальна тяга (тяга до себе): грудьми до подушки, ручки на рівні грудей'),
+        markers: { seat: { x: 212, y: 178 }, grip: { x: 246, y: 78 } },
+      };
+    }
     const S = scene3d({ yaw: 36, pitch: 24, mini });
     floorShadow(S, 0, 10, 84, 70);
     baseFrame(S, { x: 32, y0: -40, y1: 66, cross: [-36, 62], mid: [-36, 62] });
@@ -1402,7 +1456,8 @@ const pullupBar = artModule({
 // перекладина; спереду-всередині кожної стійки — сталева труба з рядом отворів, по ній їздить каретка
 // з блоком троса, номером позиції і фіксатором (фото gym/my-photos/krosover-vysota-23.png: на каретці
 // круглий номер «23», над ним ручка фіксатора; на трубі номери через один). Висота блока — 23 позиції,
-// 1 — найнижча. Каретка на малюнку — на типовій для вправи висоті (art не отримує значень клієнта).
+// 1 — найнижча. Каретка на малюнку — на позиції, вибраній клієнту (F6: art/MARKERS отримують values);
+// без вибору — на типовій для вправи висоті (лише малюнок: значенням клієнта вона не стає).
 // ======================================================================
 const CROSS_RAIL_X = 84;           // рейка каретки (дзеркально ±)
 const CROSS_RAIL_Y = 14;
@@ -1646,19 +1701,27 @@ const CROSS_EX = {
   },
 };
 
+/** Вибрана клієнту висота (ціле 1…23) або null — тоді каретка на типовій для вправи висоті. */
+const crossChosen = (values) => {
+  const v = Number(values && values.height);
+  return Number.isInteger(v) && v >= 1 && v <= CROSS_N ? v : null;
+};
+
 const crossoverModule = artModule({
   id: 'crossover',
   ADJUSTMENTS: ['height', 'handle'],
   HINTS: CROSS_HINTS,
   PICKERS: { height: crossHeightPicker, handle: handlePicker },
-  build(exerciseId, mini) {
+  USES: ['height'],
+  build(exerciseId, mini, values) {
     const S = scene3d({ yaw: 26, pitch: 20, mini });
     crossoverFrame(S);
     const ex = Object.hasOwn(CROSS_EX, exerciseId || '') ? CROSS_EX[exerciseId] : null;
+    const chosen = crossChosen(values);
     if (!ex) {
-      // без вправи — каретки посередині, D-ручки висять на тросах
+      // без вправи — каретки посередині (або на вибраній висоті), D-ручки висять на тросах
       for (const s of [1, -1]) {
-        const c = crossCarriage(S, s, CROSS_MID);
+        const c = crossCarriage(S, s, chosen ?? CROSS_MID);
         if (s > 0) S.mark('height', c.mark);
         const hand = vAdd(c.pulley, [0, 0, -26]);
         crossCable(S, c.pulley, crossDHandle(S, hand, [0, 0, 1], [0, 1, 0]));
@@ -1670,7 +1733,7 @@ const crossoverModule = artModule({
     if (ex.both) {
       // зведення: обидва блоки, D-ручка в кожній руці; мітки — на правій (ближчій) стійці
       for (const s of [1, -1]) {
-        const c = crossCarriage(S, s, ex.height);
+        const c = crossCarriage(S, s, chosen ?? ex.height);
         if (s > 0) S.mark('height', c.mark);
         const hand = p.hand(s);
         const clip = crossDHandle(S, hand, vSub(c.pulley, hand), [0, 0.5, 1]);
@@ -1678,7 +1741,7 @@ const crossoverModule = artModule({
         if (s > 0) S.mark('handle', hand);
       }
     } else {
-      const c = crossCarriage(S, 1, ex.height);
+      const c = crossCarriage(S, 1, chosen ?? ex.height);
       S.mark('height', c.mark);
       crossCarriage(S, -1, CROSS_MID);
       const hands = [p.hand(1), p.hand(-1)];
@@ -1699,186 +1762,6 @@ const crossoverModule = artModule({
     return renderScene(S, `Кросовер — ${ex.name}: ${ex.how}`, { maxH: 420 });
   },
 });
-
-// ======================================================================
-// Гантелі (12 вправ) — людина з гантелями в характерній позі; регулювань немає.
-// ======================================================================
-const DB_FLOOR = 262;
-
-/** Гантель збоку (видно гриф і два диски); angle — кут грифа в градусах. */
-function dbSide(p, angle = 0, len = 30) {
-  const a = (angle * Math.PI) / 180;
-  const ux = Math.cos(a);
-  const uy = Math.sin(a);
-  const end = (k) => [p[0] + ux * k, p[1] + uy * k];
-  return el('g', { class: 'sc-dumbbell' },
-    line(end(-len / 2), end(len / 2), 5, C.metalEdge)
-    + line(end(-len / 2 + 2), end(-len / 2 + 9), 20, C.rubber, { 'stroke-linecap': 'butt' })
-    + line(end(len / 2 - 9), end(len / 2 - 2), 20, C.rubber, { 'stroke-linecap': 'butt' }));
-}
-/** Гантель торцем (видно диск). */
-const dbEnd = (p) => el('g', { class: 'sc-dumbbell' }, dot(p, 11, C.rubber, '#000000', 1) + dot(p, 4, C.metal, C.metalEdge, 1.5));
-/** Примарна кінцева/початкова поза руки — пунктиром. */
-const ghost = (list) => poly(list, 8, '#b8c2be', { 'stroke-dasharray': '5 5', opacity: 0.9 });
-
-/** Стоїть боком (дивиться ліворуч). */
-const STAND = { head: [162, 58], neck: [162, 78], hip: [164, 152] };
-const standLegs = [
-  { far: true, from: [168, 152], mid: [170, 206], end: [172, 254], toe: [158, 256] },
-  { mid: [162, 206], end: [164, 254], toe: [150, 256] },
-];
-const bench = (x1, x2, y) => el('rect', { x: x1, y, width: x2 - x1, height: 14, rx: 5, fill: C.pad, stroke: C.padEdge, 'stroke-width': 1.5 })
-  + bar([x1 + 14, y + 14], [x1 + 14, DB_FLOOR - 2], 8, C.frame) + bar([x2 - 14, y + 14], [x2 - 14, DB_FLOOR - 2], 8, C.frame);
-
-function dbScheme(id, name, note, inner) {
-  return {
-    id,
-    ADJUSTMENTS: [],
-    HINTS: {},
-    draw() {
-      const cap = wrapText(14, DB_FLOOR + 26, note, { width: W - 28, size: 12.5, lineHeight: 16, fill: C.muted });
-      const parts = [floorLine(DB_FLOOR), inner(), title(name), cap.svg];
-      return svgRoot(W, DB_FLOOR + 24 + cap.lines * 16, `Схема вправи з гантелями «${name}»`, parts.join(''));
-    },
-  };
-}
-
-const sh = add(STAND.neck, 0, 6);
-
-const DUMBBELLS = [
-  dbScheme('db-curl', 'Біцепс стоячи', 'Лікті притиснуті до боків, гантелі піднімати до плечей', () => {
-    const elb = [166, 120];
-    return ghost([elb, [166, 156]])
-      + person({
-        ...STAND, legs: standLegs,
-        arms: [{ far: true, from: add(sh, 4, 0), mid: [170, 120], end: [170, 156] }, { from: sh, mid: elb, end: [136, 96] }],
-      })
-      + dbEnd([170, 158]) + dbEnd([136, 96])
-      + arrow([[124, 150], [106, 120], [124, 88]]);
-  }),
-  dbScheme('db-bench-curl', 'Біцепс сидячи на лаві', 'Сидячи на лаві, спина рівно — згинати руки', () => {
-    const hip = [204, 178];
-    const neck = [200, 106];
-    return bench(150, 250, 180) + bar([244, 178], [256, 90], 16, C.pad, C.padEdge)
-      + ghost([[204, 146], [206, 180]])
-      + person({
-        head: [196, 86], neck, hip,
-        legs: [{ mid: [150, 182], end: [146, 254], toe: [132, 256] }],
-        arms: [{ far: true, from: add(neck, 4, 6), mid: [208, 146], end: [210, 182] }, { from: add(neck, 0, 6), mid: [204, 146], end: [174, 122] }],
-      })
-      + dbEnd([210, 184]) + dbEnd([174, 122])
-      + arrow([[162, 172], [144, 146], [160, 112]]);
-  }),
-  dbScheme('db-hammer', 'Молотки', 'Хват «молоток» — долоні дивляться одна на одну', () => {
-    const elb = [166, 120];
-    return person({
-      ...STAND, legs: standLegs,
-      arms: [{ far: true, from: add(sh, 4, 0), mid: [170, 120], end: [170, 156] }, { from: sh, mid: elb, end: [138, 96] }],
-    })
-      + dbSide([170, 158], 90, 30) + dbSide([138, 96], 140, 30)
-      + arrow([[120, 152], [100, 122], [116, 86]]);
-  }),
-  dbScheme('db-lateral', 'Махи в сторони', 'Обличчям до нас: руки через сторони до рівня плечей', () => {
-    const cx = 180;
-    const out = [];
-    for (const s of [1, -1]) {
-      out.push(ghost([[cx + s * 22, 86], [cx + s * 30, 124], [cx + s * 34, 158]]));
-      out.push(bar([cx + s * 10, 150], [cx + s * 14, 204], 16, CLOTH) + bar([cx + s * 14, 204], [cx + s * 16, 254], 14, CLOTH) + bar([cx + s * 16, 254], [cx + s * 26, 256], 9, SHOE));
-    }
-    out.push(el('rect', { x: cx - 22, y: 78, width: 44, height: 78, rx: 13, fill: CLOTH }));
-    out.push(bar([cx, 78], [cx, 60], 9, SKIN) + dot([cx, 56], 13, SKIN, SKIN_EDGE, 1.2));
-    for (const s of [1, -1]) {
-      out.push(poly([[cx + s * 22, 86], [cx + s * 58, 90], [cx + s * 94, 92]], 10, CLOTH) + dot([cx + s * 94, 92], 5.5, SKIN));
-      out.push(dbEnd([cx + s * 98, 94]));
-      out.push(arrow([[cx + s * 52, 164], [cx + s * 110, 160], [cx + s * 112, 116]]));
-    }
-    return out.join('');
-  }),
-  dbScheme('db-front', 'Підйом перед собою', 'Руки прямі — підняти гантелі перед собою до рівня плечей', () =>
-    ghost([sh, [164, 120], [164, 156]])
-    + person({
-      ...STAND, legs: standLegs,
-      arms: [{ far: true, from: add(sh, 4, 0), mid: [170, 120], end: [170, 156] }, { from: sh, mid: [128, 86], end: [94, 88] }],
-    })
-    + dbEnd([170, 158]) + dbEnd([92, 88])
-    + arrow([[136, 166], [86, 156], [80, 108]])),
-  dbScheme('db-press', 'Жим гантелей лежачи', 'Лежачи на лаві — вижимати гантелі вгору над грудьми', () => {
-    const neck = [104, 176];
-    return bench(70, 250, 186)
-      + ghost([[112, 180], [96, 196], [112, 166]])
-      + person({
-        head: [84, 172], neck, hip: [196, 178], torso: 24,
-        legs: [{ mid: [240, 160], end: [252, 254], toe: [266, 256] }],
-        arms: [{ from: [112, 174], mid: [110, 136], end: [112, 100] }],
-      })
-      + dbEnd([112, 98])
-      + arrow([[148, 160], [148, 104]]);
-  }),
-  dbScheme('db-fly', 'Розведення гантелей лежачи', 'Вигляд з боку голови: руки широко в сторони і зведення над грудьми', () => {
-    const cx = 180;
-    const out = [bench(cx - 40, cx + 40, 194)];
-    out.push(el('ellipse', { cx, cy: 182, rx: 38, ry: 14, fill: CLOTH }));
-    out.push(dot([cx, 168], 13, SKIN, SKIN_EDGE, 1.2));
-    for (const s of [1, -1]) {
-      out.push(ghost([[cx + s * 32, 176], [cx + s * 30, 128], [cx + s * 14, 84]]));
-      out.push(poly([[cx + s * 32, 176], [cx + s * 78, 160], [cx + s * 118, 154]], 10, CLOTH) + dot([cx + s * 118, 154], 5.5, SKIN));
-      out.push(dbEnd([cx + s * 122, 152]));
-      out.push(arrow([[cx + s * 128, 128], [cx + s * 104, 74], [cx + s * 40, 70]]));
-    }
-    return out.join('');
-  }),
-  dbScheme('db-seated-press', 'Жим гантелей сидячи', 'Обличчям до нас: від плечей угору', () => {
-    const cx = 180;
-    const out = [pad(cx - 26, 70, 52, 120), bar([cx, 196], [cx, DB_FLOOR - 2], 9, C.frame), pad(cx - 44, 186, 88, 14)];
-    out.push(seatedFront({ cx, hipY: 186, hands: [[cx + 64, 110], [cx - 64, 110]], floor: DB_FLOOR, armBend: 'down', elbowOut: 12 }));
-    for (const s of [1, -1]) {
-      out.push(ghost([[cx + s * 64, 104], [cx + s * 40, 60]]));
-      out.push(dbSide([cx + s * 64, 106], 0, 34));
-      out.push(arrow([[cx + s * 104, 110], [cx + s * 104, 60]]));
-    }
-    return out.join('');
-  }),
-  dbScheme('db-row', 'Тяга гантелі в нахилі', 'Коліно й рука на лаві, спина рівна — тягнути гантель до пояса', () =>
-    bench(150, 280, 176)
-    + ghost([[120, 136], [122, 172], [124, 208]])
-    + person({
-      head: [96, 116], neck: [114, 126], hip: [202, 130],
-      legs: [
-        { far: true, from: [206, 132], mid: [214, 172], end: [262, 172], toe: [270, 166] },
-        { mid: [190, 194], end: [188, 254], toe: [174, 256] },
-      ],
-      arms: [{ far: true, from: [126, 132], mid: [140, 152], end: [156, 172] }, { from: [122, 132], mid: [150, 104], end: [140, 150] }],
-    })
-    + dbSide([140, 152], 0, 30)
-    + arrow([[86, 210], [86, 150]])),
-  dbScheme('db-overhead', 'Розгинання з-за голови', 'Гантель двома руками за головою — розгинати руки вгору', () =>
-    ghost([[162, 112], [156, 72], [150, 38]])
-    + person({
-      head: [162, 88], neck: [162, 108], hip: [164, 182], legs: standLegs.map((l) => ({ ...l, from: l.from && add(l.from, 0, 30), mid: add(l.mid, 0, 24), end: add(l.end, 0, 2), toe: add(l.toe, 0, 2) })),
-      arms: [{ from: [162, 114], mid: [156, 66], end: [186, 92] }],
-    })
-    + dbSide([188, 92], 80, 30)
-    + arrow([[210, 96], [222, 64], [196, 38]])),
-  dbScheme('db-lunge', 'Випади з гантелями', 'Крок уперед, заднє коліно — майже до підлоги', () =>
-    person({
-      head: [166, 58], neck: [166, 78], hip: [168, 150],
-      legs: [
-        { far: true, from: [172, 150], mid: [206, 214], end: [244, 248], toe: [254, 254] },
-        { mid: [118, 186], end: [116, 252], toe: [100, 254] },
-      ],
-      arms: [{ from: [166, 84], mid: [168, 120], end: [170, 154] }],
-    })
-    + dbSide([170, 158], 0, 30)
-    + arrow([[70, 120], [70, 176]])),
-  dbScheme('db-squat', 'Присідання з гантеллю', 'Гантель біля грудей — присідати, таз назад', () =>
-    person({
-      head: [150, 90], neck: [158, 108], hip: [200, 176],
-      legs: [{ mid: [140, 190], end: [156, 252], toe: [140, 254] }],
-      arms: [{ from: [158, 114], mid: [136, 146], end: [140, 120] }],
-    })
-    + dbSide([138, 122], 90, 30)
-    + arrow([[248, 120], [248, 176]]) + arrow([[268, 176], [268, 120]])),
-];
 
 export const SCHEMES = [
   plateChestPress, lateralRaise, plateShoulderPress, abStation, assistedDip, assistedPullup,

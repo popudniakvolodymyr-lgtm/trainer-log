@@ -15,12 +15,18 @@
 // КОНТРАКТ МОДУЛЯ СХЕМИ (новий; таски 09/10 переводять на нього всі тренажери):
 //   { id: schemeId,
 //     HINTS?: {[adjustmentId]: {first, last}}       — підписи крайніх позицій у вікні вибору,
-//     art({exerciseId, mini}) → '<svg viewBox="0 0 W H" …>…</svg>'
+//     art({exerciseId, mini, values}) → '<svg viewBox="0 0 W H" …>…</svg>'
 //         лише тренажер (і людина при mini=false), ракурс ¾; без тексту-значень, бейджів, шкал, рамок.
 //         viewBox починається з 0 0, W ≈ 360 (мітка має радіус W/40); фон малює сам art.
-//         mini=true — силует для значка в меню (~48×40 px): без людини й дрібниць, товсті лінії.
-//     MARKERS: {[adjustmentId]: {x, y}} | (exerciseId) → {…}
-//         центр мітки регулювання в координатах viewBox art (на деталі, яку регулюють).
+//         mini=true — силует для значка в меню (~48×40 px): без людини й дрібниць, товсті лінії;
+//         значок values не отримує.
+//         values (F6, необов'язково) — вибрані значення клієнта {[adjustmentId]: value}, лише дійсні
+//         (chosenValues; позиції — числа); {} — нічого не вибрано. Модуль може поставити деталь на
+//         вибране місце (каретка кросовера); без вибору — типове місце, лише малюнок (значенням
+//         клієнта воно не стає: мітка лишається порожньою). Модулі, що values не беруть, — як були.
+//     MARKERS: {[adjustmentId]: {x, y}} | (exerciseId, values) → {…}
+//         центр мітки регулювання в координатах viewBox art (на деталі, яку регулюють);
+//         values — ті самі, що отримав art, тож мітка стоїть на деталі там, де її намальовано.
 //         Мітки малює renderScheme: кольорова крапка без цифр (колір = крапка рядка в списку);
 //         значення вибрано → заповнена з ореолом (class is-set, data-value), ні → біла (is-empty);
 //         поки відкрите вікно вибору цього регулювання — class is-active.
@@ -75,12 +81,29 @@ export const markerColor = (i) => MARKER_COLORS[((i % MARKER_COLORS.length) + MA
 
 const isArt = (sc) => !!sc && typeof sc.art === 'function';
 
-/** Координати міток модуля для вправи: {[adjustmentId]: {x, y}} (лише скінченні числа). */
-export function schemeMarkers(sc, exerciseId) {
+/**
+ * Вибрані значення клієнта для малюнка: лише дійсні (isSet) значення активних регулювань,
+ * позиції — числами. Типового «без вибору» тут немає — його малює сам модуль.
+ */
+export function chosenValues(equipment, values) {
+  const out = {};
+  if (!values) return out;
+  for (const a of activeAdjustments(equipment)) {
+    const v = values[a.id];
+    if (isSet(a, v)) out[a.id] = a.kind === 'positions' ? Number(v) : v;
+  }
+  return out;
+}
+
+/**
+ * Координати міток модуля для вправи: {[adjustmentId]: {x, y}} (лише скінченні числа).
+ * values — вибрані значення (chosenValues), передаються у MARKERS(exerciseId, values).
+ */
+export function schemeMarkers(sc, exerciseId, values = {}) {
   if (!isArt(sc)) return {};
   let m = sc.MARKERS;
   if (typeof m === 'function') {
-    try { m = m(exerciseId); } catch (err) { console.error(err); m = null; }
+    try { m = m(exerciseId, values || {}); } catch (err) { console.error(err); m = null; }
   }
   const out = {};
   for (const [id, p] of Object.entries(m || {})) {
@@ -94,7 +117,7 @@ export function schemeMarkers(sc, exerciseId) {
  * → [{ id, label, value: '3' | 'Канат' | 'не вибрано', set, approx, marker: колір | null, adjustment }]
  */
 export function adjustmentRows(equipment, values = {}, sc = null, exerciseId = null) {
-  const markers = schemeMarkers(sc, exerciseId);
+  const markers = schemeMarkers(sc, exerciseId, chosenValues(equipment, values));
   let k = 0;
   return activeAdjustments(equipment).map((a) => {
     const v = values ? values[a.id] : undefined;
@@ -110,8 +133,9 @@ export function adjustmentRows(equipment, values = {}, sc = null, exerciseId = n
 export function schemeSvg(sc, equipment, exerciseId, values = {}) {
   const adjs = activeAdjustments(equipment);
   if (!isArt(sc)) return sc.draw(values || {}, adjs);
-  const art = sc.art({ exerciseId, mini: false });
-  const markers = schemeMarkers(sc, exerciseId);
+  const chosen = chosenValues(equipment, values);
+  const art = sc.art({ exerciseId, mini: false, values: chosen });
+  const markers = schemeMarkers(sc, exerciseId, chosen);
   const items = adjustmentRows(equipment, values, sc, exerciseId)
     .filter((r) => r.marker)
     .map((r) => ({
@@ -119,6 +143,27 @@ export function schemeSvg(sc, equipment, exerciseId, values = {}) {
       value: r.set ? String(values[r.id]) : '', label: `${r.label}: ${r.value}`,
     }));
   return withMarkers(art, items);
+}
+
+/** До стількох позицій кнопки стоять стовпчиком, як були; більше — сіткою (F6: 23 висоти кросовера). */
+const POS_COLUMN_MAX = 8;
+/** Кнопок у ряду сітки (css/schemes.css `.pick-positions.is-grid` — те саме число). */
+const POS_GRID_COLS = 5;
+
+/**
+ * Порядок кнопок позицій 1…count у вікні вибору.
+ * ≤ 8 → { grid: false, cols: 1, order: [N…1] } — стовпчиком, найвища згори (як було).
+ * > 8 → { grid: true, cols: 5, order } — сіткою по 5: ряди згори вниз від найвищих, у ряду — за
+ *   зростанням, неповний ряд унизу (як кнопки ліфта: 1 — ліворуч унизу, N — праворуч угорі).
+ */
+export function positionLayout(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n <= POS_COLUMN_MAX) return { grid: false, cols: 1, order: Array.from({ length: n }, (_, i) => n - i) };
+  const order = [];
+  for (let top = n; top >= 1; top -= POS_GRID_COLS) {
+    for (let k = Math.max(1, top - POS_GRID_COLS + 1); k <= top; k++) order.push(k);
+  }
+  return { grid: true, cols: POS_GRID_COLS, order };
 }
 
 /** Наочність для вікна вибору (PICKERS) або ''. */
@@ -238,18 +283,19 @@ function pickerBody(equipment, adjustment, current, choose, sc) {
   }
   let choices;
   if (adjustment.kind === 'positions') {
-    const items = [];
-    for (let k = adjustment.count; k >= 1; k--) {
+    const layout = positionLayout(adjustment.count);
+    const items = layout.order.map((k) => {
       const hint = positionHint(adjustment, k, hints);
       const word = hint.includes(' — ') ? hint.split(' — ')[1] : '';
-      items.push(h('button', {
+      return h('button', {
         type: 'button',
         class: `pick-pos${Number(current) === k ? ' is-current' : ''}`,
         'aria-pressed': Number(current) === k ? 'true' : 'false',
+        'aria-label': word ? `${k} — ${word}` : null,
         onclick: () => choose(k),
-      }, h('span', { class: 'pick-num' }, String(k)), word ? h('span', { class: 'pick-word' }, word) : null));
-    }
-    choices = h('div', { class: 'pick-positions' }, items);
+      }, h('span', { class: 'pick-num' }, String(k)), word ? h('span', { class: 'pick-word' }, word) : null);
+    });
+    choices = h('div', { class: `pick-positions${layout.grid ? ' is-grid' : ''}` }, items);
   } else {
     choices = h('div', { class: 'pick-options' }, (adjustment.options || []).filter((o) => !o.deleted).map((o) => h('button', {
       type: 'button',

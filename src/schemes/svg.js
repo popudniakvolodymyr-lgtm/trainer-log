@@ -47,6 +47,13 @@ export function svgRoot(width, height, label, inner) {
     + `${el('rect', { x: 0, y: 0, width, height, rx: 16, fill: '#f8faf9' })}${inner}</svg>`;
 }
 
+/** Студійний 3D-рендер (WebP) усередині SVG-контейнера: поверх нього withMarkers кладе клікабельні мітки. */
+export function imageArt(href, label, { width = 360, height = 270 } = {}) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="scheme-svg scheme-art"`
+    + ` role="img" aria-label="${esc(label)}">`
+    + `<g class="sc-person">${el('image', { href, x: 0, y: 0, width, height, preserveAspectRatio: 'xMidYMid slice' })}</g></svg>`;
+}
+
 /** Активне регулювання з переданих (без видалених). */
 export const pickAdj = (adjustments, id) => (adjustments || []).find((a) => a.id === id && !a.deleted) || null;
 
@@ -210,12 +217,16 @@ export function withMarkers(artSvg, items) {
     style: `--mk:${m.color}`,
     role: 'button', tabindex: 0, 'aria-label': m.label,
   }, el('title', {}, esc(m.label))
-    + el('circle', { class: 'sc-marker-hit', cx: m.x, cy: m.y, r: Math.round(r * 2.6), fill: 'transparent' })
-    + (m.set ? el('circle', { class: 'sc-marker-halo', cx: m.x, cy: m.y, r: Math.round(r * 1.8), fill: m.color, 'fill-opacity': 0.28 }) : '')
+    + el('circle', { class: 'sc-marker-hit', cx: m.x, cy: m.y, r: Math.round(r * 2.7), fill: 'transparent' })
+    + el('circle', {
+      class: 'sc-marker-halo', cx: m.x, cy: m.y,
+      r: Math.round(r * (m.set ? 1.85 : 1.65)),
+      fill: m.color, 'fill-opacity': m.set ? 0.24 : 0.12,
+    })
     + el('circle', {
       class: 'sc-marker-dot', cx: m.x, cy: m.y, r,
       fill: m.set ? m.color : '#ffffff', stroke: m.set ? '#ffffff' : m.color,
-      'stroke-width': Math.round((r / 3) * 10) / 10,
+      'stroke-width': Math.round((r / 3.2) * 10) / 10,
     }))).join('');
   return `${svg.slice(0, end)}<g class="sc-markers">${layer}</g>${svg.slice(end)}`;
 }

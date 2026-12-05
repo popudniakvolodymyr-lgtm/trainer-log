@@ -55,7 +55,7 @@ test('sw.js: є CACHE_VERSION і в кеші всі файли програми'
   const list = precache();
   const required = [
     './', 'index.html', 'app.css', 'manifest.webmanifest',
-    ...walk('src'), ...walk('css'), ...walk('icons'),
+    ...walk('src'), ...walk('css'), ...walk('icons'), ...walk('images'),
   ].map((p) => p.replace(/^\.\//, ''));
   for (const f of required) assert.ok(list.includes(f), `не в PRECACHE: ${f || './'}`);
   for (const f of list) {

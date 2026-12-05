@@ -12,7 +12,7 @@
 // ортографічна камера з поворотом (yaw) і нахилом згори (pitch), грані й деталі сортуються за глибиною.
 // Ті самі цеглинки бере cardio.js.
 
-import { C, el, esc, text } from './svg.js';
+import { C, el, esc, text, imageArt } from './svg.js';
 
 // --- вектори ------------------------------------------------------------------------------
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -41,21 +41,21 @@ export function shade(hex, k) {
   return `#${(rgb | (1 << 24)).toString(16).slice(1)}`;
 }
 
-/** Палітра тренажерів залу: чорні рами, чорні подушки, помаранчеві важелі (APOLLO NEXT). */
+/** Палітра тренажерів залу: студійний графіт, преміум шкіра, фірмовий оранжевий (APOLLO NEXT). */
 export const P = {
-  frame: '#3e4548',
-  dark: '#2b3033',
-  pad: '#2f3537',
-  orange: '#ef7d22',
-  metal: '#c7cfd2',
-  plate: '#2a2e30',
-  panel: '#9aa4a3',
-  floor: '#e2e8e5',
-  shirt: '#4b80b8',
-  pants: '#5c6672',
-  skin: '#e2b593',
-  shoe: '#eef1f2', // світлі кросівки — видно на чорних деталях
-  hair: '#3b2d24',
+  frame: '#37414a',
+  dark: '#22282e',
+  pad: '#252c33',
+  orange: '#f26a1b',
+  metal: '#d5dde3',
+  plate: '#23292f',
+  panel: '#c5cfd6',
+  floor: '#dfe6ec',
+  shirt: '#266378',
+  pants: '#2f3844',
+  skin: '#e6bc9a',
+  shoe: '#eef2f5', // світлі кросівки — видно на темних деталях
+  hair: '#2b2420',
   yellow: '#f5c518', // фіксатори (pop-pin) Impulse
 };
 
@@ -99,8 +99,11 @@ const seg = (A, B, w, color, extra = {}) => el('line', {
   x1: r1(A[0]), y1: r1(A[1]), x2: r1(B[0]), y2: r1(B[1]),
   stroke: color, 'stroke-width': r1(w), 'stroke-linecap': 'round', ...extra,
 });
-/** Колір грані за її нормаллю (світло згори-зліва-спереду). */
-const faceColor = (S, color, n) => shade(color, 0.34 * dot(n, S.cam.light) - 0.12);
+/** Колір грані за її нормаллю (студійне світло згори-зліва-спереду + м'яке відбите світло). */
+const faceColor = (S, color, n) => {
+  const k = dot(n, S.cam.light);
+  return shade(color, k >= 0 ? 0.28 * k + 0.03 : 0.34 * k);
+};
 
 /**
  * Шестигранник (коробка, можливо скошена): bottom і top — по 4 кути (top[i] над bottom[i]).
@@ -121,18 +124,19 @@ export function hexa(S, bottom, top, color, { soft = 0, dz = 0, edge = true } = 
   push(S, all.map((p) => [p, soft]), c, (V) => {
     const sw = soft * V.s;
     const out = [];
-    if (edge) {
+    if (edge && !S.mini) {
+      const edgeC = shade(color, -0.45);
       for (const { f } of vis) {
         out.push(el('path', {
-          d: path(f.map(V.xy)), fill: shade(color, -0.55), stroke: shade(color, -0.55),
-          'stroke-width': r1(sw + 1.6), 'stroke-linejoin': 'round',
+          d: path(f.map(V.xy)), fill: edgeC, stroke: edgeC,
+          'stroke-width': r1(sw + 0.9), 'stroke-opacity': 0.38, 'stroke-linejoin': 'round',
         }));
       }
     }
     for (const { f, n } of vis) {
       const fill = faceColor(S, color, n);
       out.push(el('path', {
-        d: path(f.map(V.xy)), fill, stroke: fill, 'stroke-width': r1(Math.max(sw, 0.6)), 'stroke-linejoin': 'round',
+        d: path(f.map(V.xy)), fill, stroke: fill, 'stroke-width': r1(Math.max(sw, 0.5)), 'stroke-linejoin': 'round',
       }));
     }
     return out.join('');
@@ -167,27 +171,97 @@ export function beam(S, a, b, w, h, color, { up = [0, 1, 0], ...opts } = {}) {
   box(S, mid(a, b), mul(d, 0.5), mul(top, (h * S.k) / 2), mul(side, (w * S.k) / 2), color, opts);
 }
 
-/** Кругла труба / частина тіла від a до b (заокруглені кінці). */
+/** Кругла труба / частина тіла від a до b (заокруглені кінці, студійний блік). */
 export function tube(S, a, b, w, color, { dz = 0, hl = true, outline = true } = {}) {
   const ww = w * S.k;
   push(S, [[a, ww / 2], [b, ww / 2]], mid(a, b), (V) => {
     const A = V.xy(a);
     const B = V.xy(b);
     const W = ww * V.s;
-    let out = outline ? seg(A, B, W + 1.6, shade(color, -0.5)) : '';
+    let out = outline && !S.mini ? seg(A, B, W + 0.9, shade(color, -0.45), { 'stroke-opacity': 0.36 }) : '';
     out += seg(A, B, W, color);
     const dx = B[0] - A[0];
     const dy = B[1] - A[1];
     const l = Math.hypot(dx, dy);
-    if (hl && W > 3.2 && l > 0.5) {
+    if (hl && !S.mini && W > 2.6 && l > 0.5) {
       let n = [-dy / l, dx / l];
       if (n[1] > 0 || (Math.abs(n[1]) < 1e-3 && n[0] > 0)) n = [-n[0], -n[1]];
-      const o = W * 0.2;
-      const A2 = [A[0] + dx * 0.08 + n[0] * o, A[1] + dy * 0.08 + n[1] * o];
-      const B2 = [B[0] - dx * 0.08 + n[0] * o, B[1] - dy * 0.08 + n[1] * o];
-      out += seg(A2, B2, W * 0.28, shade(color, 0.3), { 'stroke-opacity': 0.75 });
+      // м'яка нижня тінь на трубі
+      const shO = W * 0.22;
+      out += seg(
+        [A[0] + dx * 0.06 - n[0] * shO, A[1] + dy * 0.06 - n[1] * shO],
+        [B[0] - dx * 0.06 - n[0] * shO, B[1] - dy * 0.06 - n[1] * shO],
+        W * 0.3, shade(color, -0.22), { 'stroke-opacity': 0.45 },
+      );
+      // верхній студійний відблиск
+      const o = W * 0.22;
+      out += seg(
+        [A[0] + dx * 0.08 + n[0] * o, A[1] + dy * 0.08 + n[1] * o],
+        [B[0] - dx * 0.08 + n[0] * o, B[1] - dy * 0.08 + n[1] * o],
+        W * 0.26, shade(color, 0.38), { 'stroke-opacity': 0.65 },
+      );
     }
     return out;
+  }, dz);
+}
+
+/**
+ * Конічна анатомічна ланка від a (ширина w1) до b (ширина w2) з плавним світлотіньовим об'ємом.
+ * Використовується для кінцівок атлета замість рівних «трубок».
+ */
+export function taper(S, a, b, w1, w2, color, { dz = 0, hl = true } = {}) {
+  const rA = (w1 * S.k) / 2;
+  const rB = (w2 * S.k) / 2;
+  push(S, [[a, rA], [b, rB]], mid(a, b), (V) => {
+    const A = V.xy(a);
+    const B = V.xy(b);
+    const R1 = rA * V.s;
+    const R2 = rB * V.s;
+    const dx = B[0] - A[0];
+    const dy = B[1] - A[1];
+    const l = Math.hypot(dx, dy);
+    if (l < 0.8) {
+      return el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(Math.max(R1, R2)), fill: color });
+    }
+    let nx = -dy / l;
+    let ny = dx / l;
+    // нормаль у бік світла (вгору-ліворуч)
+    if (ny > 0 || (Math.abs(ny) < 1e-3 && nx > 0)) { nx = -nx; ny = -ny; }
+    const q = [
+      [A[0] + nx * R1, A[1] + ny * R1],
+      [B[0] + nx * R2, B[1] + ny * R2],
+      [B[0] - nx * R2, B[1] - ny * R2],
+      [A[0] - nx * R1, A[1] - ny * R1],
+    ];
+    const edge = shade(color, -0.4);
+    const out = [
+      // делікатний контур-тінь під формою
+      el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(R1 + 0.4), fill: edge, 'fill-opacity': 0.25 }),
+      el('circle', { cx: r1(B[0]), cy: r1(B[1]), r: r1(R2 + 0.4), fill: edge, 'fill-opacity': 0.25 }),
+      el('path', { d: path(q), fill: color, stroke: edge, 'stroke-width': 0.7, 'stroke-opacity': 0.24, 'stroke-linejoin': 'round' }),
+      el('circle', { cx: r1(A[0]), cy: r1(A[1]), r: r1(R1), fill: color }),
+      el('circle', { cx: r1(B[0]), cy: r1(B[1]), r: r1(R2), fill: color }),
+    ];
+    if (hl && Math.max(R1, R2) > 2.2) {
+      // нижня м'яка півтінь і делікатний верхній блік (відступ 8% від кінців, без різких країв)
+      const a2 = [A[0] + dx * 0.08, A[1] + dy * 0.08];
+      const b2 = [B[0] - dx * 0.08, B[1] - dy * 0.08];
+      const shQ = [
+        [a2[0] - nx * R1 * 0.25, a2[1] - ny * R1 * 0.25],
+        [b2[0] - nx * R2 * 0.25, b2[1] - ny * R2 * 0.25],
+        [b2[0] - nx * R2 * 0.88, b2[1] - ny * R2 * 0.88],
+        [a2[0] - nx * R1 * 0.88, a2[1] - ny * R1 * 0.88],
+      ];
+      out.push(el('path', { d: path(shQ), fill: shade(color, -0.18), 'fill-opacity': 0.24 }));
+      const hlQ = [
+        [a2[0] + nx * R1 * 0.72, a2[1] + ny * R1 * 0.72],
+        [b2[0] + nx * R2 * 0.72, b2[1] + ny * R2 * 0.72],
+        [b2[0] + nx * R2 * 0.26, b2[1] + ny * R2 * 0.26],
+        [a2[0] + nx * R1 * 0.26, a2[1] + ny * R1 * 0.26],
+      ];
+      out.push(el('path', { d: path(hlQ), fill: shade(color, 0.28), 'fill-opacity': 0.2 }));
+    }
+    return out.join('');
   }, dz);
 }
 
@@ -223,25 +297,34 @@ export function cyl(S, a, b, r, color, { cap = null, rings = [], hub = 0, dz = 0
     const pl = Math.hypot(px, py);
     if (pl > 1e-6) { px /= pl; py /= pl; } else { px = 0; py = 0; }
     const out = [];
-    const edgeC = shade(color, -0.55);
-    out.push(el('path', { d: path(ring3(back, d, r).map(V.xy)), fill: shade(color, -0.2), stroke: edgeC, 'stroke-width': 1.2 }));
+    const edgeC = shade(color, -0.45);
+    const sw = S.mini ? 0.6 : 0.75;
+    const so = S.mini ? 1 : 0.42;
+    out.push(el('path', { d: path(ring3(back, d, r).map(V.xy)), fill: shade(color, -0.22), stroke: edgeC, 'stroke-width': sw, 'stroke-opacity': so }));
     if (pl > 1e-6) {
       const quad = [[A[0] + px * R, A[1] + py * R], [B[0] + px * R, B[1] + py * R], [B[0] - px * R, B[1] - py * R], [A[0] - px * R, A[1] - py * R]];
-      out.push(el('path', { d: path(quad), fill: color, stroke: edgeC, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }));
-      // відблиск уздовж тіла циліндра (з боку світла)
-      const s = py < 0 ? 1 : -1;
-      const hq = [0.25, 0.55].map((t) => t * s * R);
-      out.push(el('path', {
-        d: path([[A[0] + px * hq[0], A[1] + py * hq[0]], [B[0] + px * hq[0], B[1] + py * hq[0]], [B[0] + px * hq[1], B[1] + py * hq[1]], [A[0] + px * hq[1], A[1] + py * hq[1]]]),
-        fill: shade(color, 0.28), 'fill-opacity': 0.7,
-      }));
+      out.push(el('path', { d: path(quad), fill: color, stroke: edgeC, 'stroke-width': sw, 'stroke-opacity': so, 'stroke-linejoin': 'round' }));
+      if (!S.mini) {
+        // відблиск і нижня тінь уздовж тіла циліндра
+        const s = py < 0 ? 1 : -1;
+        const hq = [0.22, 0.58].map((t) => t * s * R);
+        out.push(el('path', {
+          d: path([[A[0] + px * hq[0], A[1] + py * hq[0]], [B[0] + px * hq[0], B[1] + py * hq[0]], [B[0] + px * hq[1], B[1] + py * hq[1]], [A[0] + px * hq[1], A[1] + py * hq[1]]]),
+          fill: shade(color, 0.34), 'fill-opacity': 0.55,
+        }));
+        const sq = [-0.35, -0.88].map((t) => t * s * R);
+        out.push(el('path', {
+          d: path([[A[0] + px * sq[0], A[1] + py * sq[0]], [B[0] + px * sq[0], B[1] + py * sq[0]], [B[0] + px * sq[1], B[1] + py * sq[1]], [A[0] + px * sq[1], A[1] + py * sq[1]]]),
+          fill: shade(color, -0.28), 'fill-opacity': 0.42,
+        }));
+      }
     }
-    const capColor = cap || faceColor(S, shade(color, 0.12), fc);
-    out.push(el('path', { d: path(ring3(front, d, r).map(V.xy)), fill: capColor, stroke: edgeC, 'stroke-width': 1.2 }));
+    const capColor = cap || faceColor(S, shade(color, 0.1), fc);
+    out.push(el('path', { d: path(ring3(front, d, r).map(V.xy)), fill: capColor, stroke: edgeC, 'stroke-width': sw, 'stroke-opacity': so }));
     for (const k of rings) {
-      out.push(el('path', { d: path(ring3(front, d, r * k).map(V.xy)), fill: 'none', stroke: shade(capColor, -0.35), 'stroke-width': 1 }));
+      out.push(el('path', { d: path(ring3(front, d, r * k).map(V.xy)), fill: 'none', stroke: shade(capColor, 0.18), 'stroke-width': 1, 'stroke-opacity': 0.6 }));
     }
-    if (hub) out.push(el('path', { d: path(ring3(front, d, hub).map(V.xy)), fill: P.metal, stroke: shade(P.metal, -0.45), 'stroke-width': 1 }));
+    if (hub) out.push(el('path', { d: path(ring3(front, d, hub).map(V.xy)), fill: P.metal, stroke: shade(P.metal, -0.4), 'stroke-width': 0.8, 'stroke-opacity': 0.6 }));
     return out.join('');
   }, dz);
 }
@@ -270,13 +353,22 @@ export function holeDisk(S, c, r, angles, { pin = -1, metal = false, t = 3, dz =
   return face;
 }
 
-/** Куля (голова, кисть, ручка). */
-export function sphere(S, c, r, color, { dz = 0, stroke = true } = {}) {
+/** Куля (голова, кисть, ручка, суглоб) з м'яким студійним об'ємом. */
+export function sphere(S, c, r, color, { dz = 0, stroke = true, shine = true } = {}) {
   push(S, [[c, r]], c, (V) => {
     const [x, y] = V.xy(c);
     const R = r * V.s;
-    return el('circle', { cx: r1(x), cy: r1(y), r: r1(R), fill: color, stroke: stroke ? shade(color, -0.45) : null, 'stroke-width': stroke ? 1.2 : null })
-      + el('circle', { cx: r1(x - R * 0.3), cy: r1(y - R * 0.32), r: r1(R * 0.38), fill: shade(color, 0.35), 'fill-opacity': 0.6 });
+    let out = el('circle', {
+      cx: r1(x), cy: r1(y), r: r1(R), fill: color,
+      stroke: stroke && !S.mini ? shade(color, -0.42) : null,
+      'stroke-width': stroke && !S.mini ? 0.75 : null,
+      'stroke-opacity': stroke && !S.mini ? 0.32 : null,
+    });
+    if (shine && !S.mini) {
+      out += el('circle', { cx: r1(x + R * 0.14), cy: r1(y + R * 0.18), r: r1(R * 0.74), fill: shade(color, -0.18), 'fill-opacity': 0.2 })
+        + el('circle', { cx: r1(x - R * 0.26), cy: r1(y - R * 0.28), r: r1(R * 0.38), fill: shade(color, 0.36), 'fill-opacity': 0.36 });
+    }
+    return out;
   }, dz);
 }
 
@@ -287,7 +379,7 @@ export function flat(S, pts, color, { dz = 0, edge = true } = {}) {
   if (dot(n, S.cam.view) < 0) n = mul(n, -1);
   push(S, pts.map((p) => [p, 0]), c, (V) => el('path', {
     d: path(pts.map(V.xy)), fill: faceColor(S, color, n),
-    stroke: edge ? shade(color, -0.5) : 'none', 'stroke-width': 1.2, 'stroke-linejoin': 'round',
+    stroke: edge && !S.mini ? shade(color, -0.45) : 'none', 'stroke-width': 0.75, 'stroke-opacity': 0.4, 'stroke-linejoin': 'round',
   }), dz);
 }
 
@@ -332,42 +424,59 @@ export function person(S, o) {
   const armR = o.arm;
   const armL = o.armL || (armR && { hand: mz(armR.hand), elbow: armR.elbow && mz(armR.elbow) });
 
-  // ноги
+  const zTorso = S.cam.depth(mid(pelvis, neck));
+  const depthTint = (p, color) => (S.cam.depth(p) < zTorso - 5 ? shade(color, -0.14) : color);
+
+  // ноги: анатомічно конічні стегно й гомілка, спортивні кросівки з підошвою
   for (const [leg, s] of [[legR, 1], [legL, -1]]) {
-    const hip = add(pelvis, [0, 0, 9.5 * s]);
+    const hip = add(pelvis, [0, 0, 9.2 * s]);
     const knee = ik(hip, leg.ankle, THIGH, SHIN, leg.knee || add(front, [0, 0.4, 0]));
-    tube(S, hip, knee, 15.5, P.pants);
-    tube(S, knee, leg.ankle, 11.5, P.pants);
-    tube(S, leg.ankle, leg.toe, 8.5, P.shoe, { hl: false });
+    const legCol = depthTint(mid(hip, knee), P.pants);
+    const shinCol = depthTint(mid(knee, leg.ankle), P.pants);
+    taper(S, hip, knee, 16.2, 11.4, legCol);
+    taper(S, knee, leg.ankle, 11.0, 7.2, shinCol);
+    // кросівок: світлий верх + темна підошва
+    const heel = sub(leg.ankle, mul(unit(sub(leg.toe, leg.ankle)), 3));
+    taper(S, add(heel, [0, -1.6, 0]), add(leg.toe, [0, -1.6, 0]), 8.2, 7.0, P.dark, { hl: false });
+    taper(S, heel, leg.toe, 8.4, 6.8, depthTint(leg.ankle, P.shoe), { hl: false });
   }
-  // тулуб: трапеція від таза до плечей
+  // таз (штани) + атлетичний V-подібний тулуб (футболка)
   const quad = (c, hw, hd) => [
     add(add(c, mul(lat, -hw)), mul(front, -hd)),
     add(add(c, mul(lat, hw)), mul(front, -hd)),
     add(add(c, mul(lat, hw)), mul(front, hd)),
     add(add(c, mul(lat, -hw)), mul(front, hd)),
   ];
-  hexa(S, quad(sub(pelvis, mul(up, 4)), 15, 9.5), quad(add(neck, mul(up, 1)), 18.5, 10), P.shirt, { soft: 4 });
-  // голова
-  const head = add(add(neck, mul(up, 13)), mul(unit(face), 2));
-  tube(S, neck, head, 9, P.skin, { hl: false });
+  const waist = lerp(pelvis, neck, 0.16);
+  hexa(S, quad(sub(pelvis, mul(up, 5)), 14.2, 9.2), quad(waist, 13.6, 8.8), P.pants, { soft: 4.5, edge: false });
+  hexa(S, quad(sub(waist, mul(up, 2)), 13.8, 8.8), quad(add(neck, mul(up, 0.5)), 18.2, 9.8), P.shirt, { soft: 5, edge: false });
+  // шия і скульптурна голова (без «мультяшної» чорної обводки)
+  const head = add(add(neck, mul(up, 13.2)), mul(unit(face), 1.8));
+  taper(S, neck, head, 8.8, 7.6, P.skin, { hl: false });
   push(S, [[head, 11.5]], head, (V) => {
     const [x, y] = V.xy(head);
-    const R = 11 * V.s;
-    const back = V.xy(sub(add(head, mul(up, 2.2)), mul(unit(face), 3)));
-    const fwd = V.xy(add(head, mul(unit(face), 1.4)));
-    return el('circle', { cx: r1(back[0]), cy: r1(back[1]), r: r1(R * 1.02), fill: P.hair, stroke: shade(P.hair, -0.4), 'stroke-width': 1.2 })
-      + el('circle', { cx: r1(fwd[0]), cy: r1(fwd[1]), r: r1(R * 0.9), fill: P.skin, stroke: shade(P.skin, -0.4), 'stroke-width': 1.1 })
-      + el('circle', { cx: r1(x - R * 0.1), cy: r1(y - R * 0.25), r: r1(R * 0.3), fill: shade(P.skin, 0.35), 'fill-opacity': 0.55 });
+    const R = 10.6 * V.s;
+    const back = V.xy(sub(add(head, mul(up, 2.3)), mul(unit(face), 2.8)));
+    const fwd = V.xy(add(head, mul(unit(face), 1.3)));
+    return el('circle', { cx: r1(back[0]), cy: r1(back[1]), r: r1(R * 1.02), fill: P.hair })
+      + el('circle', { cx: r1(back[0] - R * 0.22), cy: r1(back[1] - R * 0.28), r: r1(R * 0.42), fill: shade(P.hair, 0.22), 'fill-opacity': 0.5 })
+      + el('circle', { cx: r1(fwd[0]), cy: r1(fwd[1]), r: r1(R * 0.9), fill: P.skin, stroke: shade(P.skin, -0.32), 'stroke-width': 0.65, 'stroke-opacity': 0.35 })
+      + el('circle', { cx: r1(fwd[0] + R * 0.14), cy: r1(fwd[1] + R * 0.2), r: r1(R * 0.64), fill: shade(P.skin, -0.16), 'fill-opacity': 0.24 })
+      + el('circle', { cx: r1(x - R * 0.16), cy: r1(y - R * 0.28), r: r1(R * 0.36), fill: shade(P.skin, 0.38), 'fill-opacity': 0.5 });
   });
-  // руки
+  // руки: округла дельта, рукав, конічні плече й передпліччя, кисть
   for (const [arm, s] of [[armR, 1], [armL, -1]]) {
     if (!arm) continue;
-    const sh = add(sub(neck, mul(up, 4)), [0, 0, 17 * s]);
+    const sh = add(sub(neck, mul(up, 4.2)), [0, 0, 17.2 * s]);
     const elbow = ik(sh, arm.hand, UPPER_ARM, FOREARM, arm.elbow || [0, -1, 0.4 * s]);
-    tube(S, sh, elbow, 10, P.shirt);
-    tube(S, elbow, arm.hand, 7.6, P.skin);
-    sphere(S, arm.hand, 4.6, P.skin);
+    const sleeve = lerp(sh, elbow, 0.42);
+    const shCol = depthTint(sh, P.shirt);
+    const armCol = depthTint(mid(elbow, arm.hand), P.skin);
+    sphere(S, sh, 5.8, shCol, { stroke: false, shine: false });
+    taper(S, sh, sleeve, 11.2, 9.6, shCol);
+    taper(S, sleeve, elbow, 9.2, 7.8, depthTint(elbow, P.skin));
+    taper(S, elbow, arm.hand, 7.8, 5.6, armCol);
+    sphere(S, arm.hand, 4.3, armCol, { dz: 1.5 });
   }
   S.tag = prev;
 }
@@ -379,7 +488,7 @@ export function person(S, o) {
  */
 export function render(S, label) {
   const { cam, mini } = S;
-  // тінь-підлога під тренажером
+  // м'яка студійна тінь на підлозі під тренажером
   if (!mini) {
     let lo = [Infinity, Infinity];
     let hi = [-Infinity, -Infinity];
@@ -391,11 +500,20 @@ export function render(S, label) {
     }
     const g = 10;
     const fl = [[lo[0] - g, 0, lo[1] - g], [hi[0] + g, 0, lo[1] - g], [hi[0] + g, 0, hi[1] + g], [lo[0] - g, 0, hi[1] + g]];
+    const cx = (lo[0] + hi[0]) / 2;
+    const cz = (lo[1] + hi[1]) / 2;
+    const rx = Math.max(24, (hi[0] - lo[0]) * 0.56);
+    const rz = Math.max(20, (hi[1] - lo[1]) * 0.56);
+    const oval = (kx, kz) => Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * Math.PI * 2;
+      return [cx + Math.cos(a) * rx * kx, 0, cz + Math.sin(a) * rz * kz];
+    });
+    const outer = oval(1.06, 1.06);
+    const inner = oval(0.76, 0.76);
     S.prims.push({
       pts: fl.map((p) => [p, 0]), d: -Infinity,
-      draw: (V) => el('path', {
-        d: path(fl.map(V.xy)), fill: P.floor, stroke: P.floor, 'stroke-width': r1(16 * V.s), 'stroke-linejoin': 'round',
-      }),
+      draw: (V) => el('path', { d: path(outer.map(V.xy)), fill: '#182430', 'fill-opacity': 0.09, filter: `url(#${S.id}-sh)` })
+        + el('path', { d: path(inner.map(V.xy)), fill: '#182430', 'fill-opacity': 0.08, filter: `url(#${S.id}-sh)` }),
     });
   }
   let minx = Infinity; let miny = Infinity; let maxx = -Infinity; let maxy = -Infinity;
@@ -417,9 +535,15 @@ export function render(S, label) {
   const oy = (H - bh * s) / 2 - miny * s;
   const V = { s, xy: (p) => { const [x, y] = cam.xy(p); return [x * s + ox, y * s + oy]; } };
   const body = S.prims.slice().sort((a, b) => a.d - b.d).map((pr) => pr.draw(V)).join('');
-  const bg = mini ? '' : `<defs><linearGradient id="${S.id}-bg" x1="0" y1="0" x2="0" y2="1">`
-    + '<stop offset="0" stop-color="#fbfcfc"/><stop offset="1" stop-color="#edf1ef"/></linearGradient></defs>'
-    + `<rect x="0" y="0" width="${W}" height="${H}" rx="16" fill="url(#${S.id}-bg)"/>`;
+  const bg = mini ? '' : `<defs>`
+    + `<linearGradient id="${S.id}-bg" x1="0" y1="0" x2="0" y2="1">`
+    + '<stop offset="0" stop-color="#ffffff"/><stop offset="0.62" stop-color="#f4f7fa"/><stop offset="1" stop-color="#e8eef3"/></linearGradient>'
+    + `<radialGradient id="${S.id}-spot" cx="24%" cy="18%" r="72%">`
+    + '<stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>'
+    + `<filter id="${S.id}-sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>`
+    + `</defs>`
+    + `<rect x="0" y="0" width="${W}" height="${H}" rx="16" fill="url(#${S.id}-bg)"/>`
+    + `<rect x="0" y="0" width="${W}" height="${H}" rx="16" fill="url(#${S.id}-spot)"/>`;
   const head = mini
     ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="scheme-mini" aria-hidden="true">`
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="scheme-svg" role="img" aria-label="${esc(label)}">`;
@@ -434,19 +558,23 @@ export function render(S, label) {
  *   { id, label, view: [yaw, pitch] | (exerciseId) → [yaw, pitch], build(S, exerciseId), ADJUSTMENTS?, HINTS?, PICKERS? }
  * art і MARKERS кешуються (малюнок не залежить від значень клієнта).
  */
-export function artModule({ id, label, view, build, ADJUSTMENTS = [], HINTS = {}, PICKERS }) {
+export function artModule({ id, label, view, build, image, imageMarkers, ADJUSTMENTS = [], HINTS = {}, PICKERS }) {
   const cache = new Map();
   const get = (exerciseId, mini) => {
     const key = `${exerciseId ?? ''}|${mini ? 1 : 0}`;
     if (!cache.has(key)) {
-      const [yaw, pitch] = typeof view === 'function' ? view(exerciseId) : view;
-      const S = scene(id, camera(yaw, pitch), { mini });
-      build(S, exerciseId);
       const name = typeof label === 'function' ? label(exerciseId) : label;
-      const { svg, project } = render(S, name);
-      const marks = {};
-      for (const [adj, p] of Object.entries(S.marks)) marks[adj] = project(p);
-      cache.set(key, { svg, marks });
+      if (!mini && image) {
+        cache.set(key, { svg: imageArt(image, name), marks: { ...(imageMarkers || {}) } });
+      } else {
+        const [yaw, pitch] = typeof view === 'function' ? view(exerciseId) : view;
+        const S = scene(id, camera(yaw, pitch), { mini });
+        build(S, exerciseId);
+        const { svg, project } = render(S, name);
+        const marks = {};
+        for (const [adj, p] of Object.entries(S.marks)) marks[adj] = project(p);
+        cache.set(key, { svg, marks });
+      }
     }
     return cache.get(key);
   };
@@ -462,25 +590,35 @@ export function artModule({ id, label, view, build, ADJUSTMENTS = [], HINTS = {}
 }
 
 // --- спільне для тренажерів ---------------------------------------------------------------
-/** Стійка з вагою (чорний корпус, світла панель на грані faceDir: 'x+' | 'x-' | 'z+'). */
+/** Стійка з вагою (темний корпус, світла панель і плитки стека на грані faceDir: 'x+' | 'x-' | 'z+'). */
 function stackTower(S, min, max, faceDir = 'x+') {
   aabb(S, min, max, P.dark, { soft: 2 });
   if (S.mini) return;
   const [x0, y0, z0] = min;
   const [x1, y1, z1] = max;
   const e = 0.6;
+  const plates = 9;
   if (faceDir === 'x+' || faceDir === 'x-') {
     const x = faceDir === 'x+' ? x1 + e : x0 - e;
+    const sx = faceDir === 'x+' ? 0.35 : -0.35;
     const zm = (z0 + z1) / 2;
     const hz = (z1 - z0) * 0.3;
-    flat(S, [[x, y0 + 30, zm - hz], [x, y0 + 30, zm + hz], [x, y1 - 14, zm + hz], [x, y1 - 14, zm - hz]], P.panel, { dz: 0.5 });
-    flat(S, [[x + (faceDir === 'x+' ? 0.3 : -0.3), y0 + 40, zm - 2], [x, y0 + 40, zm + 2], [x, y1 - 24, zm + 2], [x, y1 - 24, zm - 2]], P.dark, { dz: 0.6, edge: false });
+    flat(S, [[x, y0 + 26, zm - hz], [x, y0 + 26, zm + hz], [x, y1 - 12, zm + hz], [x, y1 - 12, zm - hz]], P.panel, { dz: 0.5 });
+    for (let i = 0; i < plates; i++) {
+      const py = y0 + 34 + (i / (plates - 1)) * (y1 - y0 - 58);
+      tube(S, [x + sx, py, zm - hz * 0.72], [x + sx, py, zm + hz * 0.72], 0.9, shade(P.panel, -0.35), { dz: 0.55, hl: false, outline: false });
+    }
+    flat(S, [[x + sx * 1.4, y0 + 36, zm - 1.8], [x + sx * 1.4, y0 + 36, zm + 1.8], [x + sx * 1.4, y1 - 22, zm + 1.8], [x + sx * 1.4, y1 - 22, zm - 1.8]], P.dark, { dz: 0.65, edge: false });
   } else {
     const z = z1 + e;
     const xm = (x0 + x1) / 2;
     const hx = (x1 - x0) * 0.3;
-    flat(S, [[xm - hx, y0 + 30, z], [xm + hx, y0 + 30, z], [xm + hx, y1 - 14, z], [xm - hx, y1 - 14, z]], P.panel, { dz: 0.5 });
-    flat(S, [[xm - 2, y0 + 40, z + 0.3], [xm + 2, y0 + 40, z + 0.3], [xm + 2, y1 - 24, z + 0.3], [xm - 2, y1 - 24, z + 0.3]], P.dark, { dz: 0.6, edge: false });
+    flat(S, [[xm - hx, y0 + 26, z], [xm + hx, y0 + 26, z], [xm + hx, y1 - 12, z], [xm - hx, y1 - 12, z]], P.panel, { dz: 0.5 });
+    for (let i = 0; i < plates; i++) {
+      const py = y0 + 34 + (i / (plates - 1)) * (y1 - y0 - 58);
+      tube(S, [xm - hx * 0.72, py, z + 0.35], [xm + hx * 0.72, py, z + 0.35], 0.9, shade(P.panel, -0.35), { dz: 0.55, hl: false, outline: false });
+    }
+    flat(S, [[xm - 1.8, y0 + 36, z + 0.5], [xm + 1.8, y0 + 36, z + 0.5], [xm + 1.8, y1 - 22, z + 0.5], [xm - 1.8, y1 - 22, z + 0.5]], P.dark, { dz: 0.65, edge: false });
   }
 }
 
@@ -826,6 +964,8 @@ function dropPlate3(S, c, r, which, { pin = 0, t = 1.6, dz = 0 } = {}) {
 const legCurl = artModule({
   id: 'leg-curl',
   label: 'Схема тренажера «Згинання ніг лежачи»: диск важеля на осі біля колін і диск валика на кінці важеля',
+  image: 'images/schemes/leg-curl.webp',
+  imageMarkers: { lever: { x: 92, y: 134 }, roller: { x: 62, y: 178 } },
   ADJUSTMENTS: ['lever', 'roller'],
   HINTS: LC_HINTS,
   view: [22, 38],
@@ -1025,6 +1165,8 @@ const LE_HINTS = {
 const legExtension = artModule({
   id: 'leg-extension',
   label: 'Схема тренажера «Розгинання ніг»: спинка, нахил важеля і валик',
+  image: 'images/schemes/leg-extension.webp',
+  imageMarkers: { tilt: { x: 140, y: 136 }, roller: { x: 118, y: 184 }, backrest: { x: 264, y: 160 } },
   ADJUSTMENTS: ['roller', 'tilt', 'backrest'],
   HINTS: LE_HINTS,
   view: [-36, 24],

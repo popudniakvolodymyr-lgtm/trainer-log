@@ -3,6 +3,7 @@
 // нижній блок і трос до ручки. Регулювань немає — лише «Ручка» на карабіні (5 ручок, спільні для
 // всіх блокових тяг; малюнки — у вікні вибору).
 
+import { imageArt } from './svg.js';
 import {
   P3, scene3d, renderScene, artModule, beam, box, disc, tube, tower, cable, floorShadow, human, handlePicker,
 } from './upper.js';
@@ -15,6 +16,12 @@ export const PICKERS = { handle: handlePicker };
 const FR = P3.frame;
 
 function build(exerciseId, mini) {
+  if (!mini) {
+    return {
+      svg: imageArt('images/schemes/low-row.webp', 'Тяга горизонтального блоку: сидячи на лаві, стопи в упорі — ручку до живота'),
+      markers: { handle: { x: 232, y: 144 } },
+    };
+  }
   const S = scene3d({ yaw: 60, pitch: 22, mini });
   floorShadow(S, 0, 30, 60, 112);
   tower(S, [-30, 98, 0], [30, 130, 186]);

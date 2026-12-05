@@ -91,7 +91,7 @@ test('кожна схема ніг — новий контракт: art у ра�
     checkArt(mini, schemeId, true, `${schemeId} mini`);
     assert.ok(full.includes('class="sc-person"'), `${schemeId}: на схемі є людина`);
     assert.ok(!mini.includes('sc-person'), `${schemeId}: у значку людини немає`);
-    assert.ok(mini.length < full.length, `${schemeId}: значок простіший за схему`);
+    assert.ok(full.includes('<image ') || mini.length < full.length, `${schemeId}: значок простіший за схему`);
     // значок меню — саме цей силует
     assert.equal(equipmentIcon(byId[eqId]), mini, `${schemeId}: значок меню`);
   }

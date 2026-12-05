@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 12;
+const CACHE_VERSION = 17;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -15,6 +15,15 @@ const PRECACHE = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
+  'images/schemes/butterfly-a.webp',
+  'images/schemes/butterfly-b.webp',
+  'images/schemes/leg-curl.webp',
+  'images/schemes/leg-extension.webp',
+  'images/schemes/lever-pulldown.webp',
+  'images/schemes/lever-row.webp',
+  'images/schemes/low-row.webp',
+  'images/schemes/plate-chest-press.webp',
+  'images/schemes/plate-shoulder-press.webp',
   'src/app.js',
   'src/share.js',
   'src/store.js',
@@ -25,6 +34,7 @@ const PRECACHE = [
   'src/schemes/barbell.js',
   'src/schemes/butterfly.js',
   'src/schemes/cardio.js',
+  'src/schemes/dumbbells.js',
   'src/schemes/equipment-edit.js',
   'src/schemes/handles.js',
   'src/schemes/index.js',

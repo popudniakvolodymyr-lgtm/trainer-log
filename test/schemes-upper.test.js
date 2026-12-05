@@ -296,9 +296,9 @@ test('ручка-Г вертикальної тяги (№21): вікно виб
   const a = adj('eq-21', 'grip-pos');
   const sc = schemeFor(byId['eq-21']);
   const expected = {
-    none: '8a611fe3cb3b9c79f7117110d1e82f7b1486cef9854c80fd6244308b6ff61f38',
-    'pos-1': 'f55f1ae811aebeef6568cc583eb0f9832edd875b5c27fb2ed0b07e67864ce059',
-    'pos-2': 'aa8c3158a6aa6ed815be46e7f9a39c013c2e505014ed0a64ea16611d734817b5',
+    none: '90ba07bf1eafc90548a64179f2337a83d75aad27ac7d1191026fcc74afcbc9b6',
+    'pos-1': '10f68dc636097c9912422337669a739f6bf6fec716cc73a595ec2a634325e3ab',
+    'pos-2': '8c2534b4230f3c2d599ea029f33f3b90f4698999aa11be9220ee677fd070f57b',
   };
   for (const [k, hash] of Object.entries(expected)) {
     const svg = pickerArt(sc, a, k === 'none' ? undefined : k);
@@ -511,6 +511,55 @@ test('«Кросовер»: мітки висоти й ручки на малю�
   assert.ok(a < b, 'зведення зверху — блок вище, ніж у зведенні знизу');
   // обличчям до стійки: трицепс (5) вище за тягу каната (4), тягу одною рукою (3) і біцепс (1)
   assert.ok(d < c && c < f && f < e, `висоти блока: d ${d}, c ${c}, f ${f}, e ${e}`);
+});
+
+// F6 (S1, G48): каретка й мітка висоти стоять на позиції, вибраній клієнту; без вибору — типова для
+// вправи, лише малюнок (мітка порожня, значення не показується).
+test('«Кросовер»: каретка й мітка висоти — на вибраній позиції (1 нижче за 23), без вибору — типова для вправи', () => {
+  const sc = crossover();
+  const markerTag = (svg) => /<g[^>]*data-marker="height"[^>]*>/.exec(svg)?.[0] || '';
+  const dotAt = (svg) => {
+    const m = /data-marker="height"[\s\S]*?<circle[^>]*class="sc-marker-dot"[^>]*cx="([-\d.]+)"[^>]*cy="([-\d.]+)"/.exec(svg);
+    return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+  };
+  for (const exId of [...CROSS_EXERCISES.map(([id]) => id), null]) {
+    const typical = schemeMarkers(sc, exId);
+    assert.deepEqual(schemeMarkers(sc, exId, {}), typical, `${exId}: без вибору — типова висота`);
+    const ys = [];
+    for (let k = 1; k <= CROSS_N; k++) ys.push(schemeMarkers(sc, exId, { height: k }).height.y);
+    for (let k = 1; k < CROSS_N; k++) assert.ok(ys[k - 1] > ys[k], `${exId}: мітка на ${k} (${ys[k - 1]}) не нижче, ніж на ${k + 1} (${ys[k]})`);
+    assert.ok(ys[0] - ys[CROSS_N - 1] > 100, `${exId}: від 1 до 23 мітка зсунулась лише на ${ys[0] - ys[CROSS_N - 1]}`);
+    const vb = viewBox(sc.art({ exerciseId: exId, mini: false }));
+    for (const k of [1, 12, 23]) {
+      assert.deepEqual(viewBox(sc.art({ exerciseId: exId, mini: false, values: { height: k } })), vb, `${exId}: малюнок не стрибає на ${k}`);
+      const p = schemeMarkers(sc, exId, { height: k }).height;
+      assert.ok(p.x > 0 && p.x < vb[2] && p.y > 0 && p.y < vb[3], `${exId}: мітка на ${k} поза малюнком`);
+      if (exId) assert.deepEqual(schemeMarkers(sc, exId, { height: k }).handle, typical.handle, `${exId}: ручка лишається в руці`);
+    }
+    // каретку намальовано на вибраній висоті
+    const a3 = sc.art({ exerciseId: exId, mini: false, values: { height: 3 } });
+    const a20 = sc.art({ exerciseId: exId, mini: false, values: { height: 20 } });
+    assert.notEqual(a3, a20, `${exId}: каретка не пересунулась`);
+    // недійсне значення — типова висота
+    for (const bad of [0, 24, 2.5, 'x', null]) {
+      assert.equal(sc.art({ exerciseId: exId, mini: false, values: { height: bad } }), sc.art({ exerciseId: exId, mini: false }), `${exId}: ${bad}`);
+    }
+    // через renderScheme-шлях: мітка на каретці вибраної позиції, з номером у data-value
+    const set3 = schemeSvg(sc, CROSS_EQ, exId, { height: 3 });
+    assert.match(markerTag(set3), /is-set/);
+    assert.match(markerTag(set3), /data-value="3"/);
+    assert.deepEqual(dotAt(set3), schemeMarkers(sc, exId, { height: 3 }).height);
+    // без вибору — мітка на типовій висоті, порожня: типове положення не видається за значення клієнта
+    const none = schemeSvg(sc, CROSS_EQ, exId, {});
+    assert.match(markerTag(none), /is-empty/);
+    assert.match(markerTag(none), /data-value=""/);
+    assert.deepEqual(dotAt(none), typical.height);
+    assert.deepEqual(dotAt(schemeSvg(sc, CROSS_EQ, exId, { height: 40 })), typical.height, `${exId}: поза 1…23 — типова`);
+    assert.equal(sc.art({ exerciseId: exId, mini: true, values: { height: 1 } }), sc.art({ exerciseId: exId, mini: true }), 'значок не залежить від висоти');
+  }
+  // старі значення на 5-позиційній шкалі лишаються дійсними і стоять на своєму номері
+  const ex = 'eq-crossover-a';
+  assert.ok(schemeMarkers(sc, ex, { height: 5 }).height.y > schemeMarkers(sc, ex).height.y, 'зведення зверху: 5 нижче за типову 23');
 });
 
 test('«Кросовер»: значок art({mini:true}) — силует рами без людини, однаковий для всіх вправ', () => {

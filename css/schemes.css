@@ -5,7 +5,8 @@
 .scheme-canvas {
   border-radius: 16px;
   border: 1px solid var(--line);
-  background: #f8faf9;
+  background: #f4f7fa;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
   overflow: hidden;
   line-height: 0;
 }
@@ -24,6 +25,7 @@
 /* мітки регулювань на малюнку (новий контракт art + MARKERS) */
 .scheme-svg .sc-marker, .scheme-canvas .sc-marker { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
 .scheme-canvas > svg { display: block; width: 100%; height: auto; max-width: 520px; margin: 0 auto; }
+.scheme-canvas .sc-marker-dot { filter: drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.26)); }
 .scheme-canvas .sc-marker:focus-visible .sc-marker-dot { stroke: #10151a; stroke-width: 4; }
 .scheme-canvas .sc-marker.is-active .sc-marker-dot { animation: sc-marker-blink 0.8s ease-in-out infinite alternate; }
 .scheme-canvas .sc-marker.is-active .sc-marker-hit { fill: var(--mk); fill-opacity: 0.18; }
@@ -53,7 +55,7 @@
 .picker { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
 .picker-warn { align-self: flex-start; margin: 0; }
 /* наочність регулювання (PICKERS): шкала, коло шарніра, зони хвату */
-.picker-art { border: 1px solid var(--line); border-radius: 14px; background: #f8faf9; line-height: 0; overflow: hidden; }
+.picker-art { border: 1px solid var(--line); border-radius: 14px; background: #f4f7fa; line-height: 0; overflow: hidden; }
 .picker-art svg { display: block; width: 100%; height: auto; max-height: 260px; }
 .picker-art .pick-zone { cursor: pointer; outline: none; }
 .picker-art .pick-zone:focus-visible { outline: 3px solid #1864ab; }
@@ -70,6 +72,14 @@
 .pick-pos.is-current { border-color: #1864ab; background: #1864ab; color: #fff; }
 .pick-pos.is-current .pick-word { color: #dbe8f5; }
 .pick-pos:active { transform: scale(0.99); }
+/* багато позицій (> 8, напр. 23 висоти кросовера) — сіткою по 5 у ряд (positionLayout у src/schemes/index.js) */
+.pick-positions.is-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pick-positions.is-grid .pick-pos {
+  flex-direction: column; justify-content: center; gap: 0;
+  min-height: 52px; padding: 4px 2px; border-radius: 12px; text-align: center;
+}
+.pick-positions.is-grid .pick-num { font-size: 1.35rem; line-height: 1.15; min-width: 0; }
+.pick-positions.is-grid .pick-word { font-size: 0.66rem; line-height: 1.1; max-width: 100%; overflow-wrap: anywhere; }
 
 .pick-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .pick-opt {

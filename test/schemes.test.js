@@ -182,7 +182,7 @@ test('новий тренажер: свій, без схеми, з першою 
 });
 
 // --- новий контракт модуля схеми: art + MARKERS + PICKERS (spec «Правки, друга черга» Q1, Q4) ---
-import { schemeSvg, equipmentIcon, pickerArt, adjustmentRows, markerColor } from '../src/schemes/index.js';
+import { schemeSvg, schemeMarkers, equipmentIcon, pickerArt, adjustmentRows, markerColor, positionLayout } from '../src/schemes/index.js';
 import { isSchemeModule } from '../src/schemes/registry.js';
 
 /** Тестовий модуль нового контракту: запам'ятовує, з чим його викликали. */
@@ -217,7 +217,7 @@ const markerOf = (svg, adjId) => new RegExp(`<g[^>]*data-marker="${adjId}"[^>]*>
 test('новий контракт: малюнок art без бейджів і шкал, мітки на координатах MARKERS', () => {
   const mod = testModule();
   const svg = schemeSvg(mod, testEq, 'eq-t-a', {});
-  assert.deepEqual(mod.calls, [{ exerciseId: 'eq-t-a', mini: false }]);
+  assert.deepEqual(mod.calls, [{ exerciseId: 'eq-t-a', mini: false, values: {} }]);
   assert.match(svg, /^<svg[\s>][\s\S]*<\/svg>$/);
   assert.ok(svg.includes('id="machine-full-eq-t-a"'), 'малюнок тренажера на місці');
   assert.ok(!svg.includes('data-badge') && !svg.includes('data-pos='), 'без бейджів і шкал');
@@ -248,6 +248,58 @@ test('MARKERS може залежати від вправи (функція exer
   const mod = { ...testModule(), MARKERS: (exId) => (exId === 'eq-t-b' ? { seat: { x: 10, y: 20 } } : {}) };
   assert.equal(markerOf(schemeSvg(mod, testEq, 'eq-t-a', {}), 'seat'), null);
   assert.match(schemeSvg(mod, testEq, 'eq-t-b', {}), /data-marker="seat"[\s\S]*?cx="10"[^>]*cy="20"/);
+});
+
+// F6 (S1, G48): малюнок може стояти на вибраному значенні клієнта (каретка кросовера на своїй висоті).
+test('art і MARKERS отримують вибрані значення клієнта (values) — лише дійсні; модулі, що їх не беруть, — як раніше', () => {
+  const calls = [];
+  const mod = {
+    ...testModule(),
+    art: (opts) => { calls.push(opts); return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240"><g/></svg>'; },
+    MARKERS: (exId, values = {}) => ({ seat: { x: 100, y: values.seat ? 200 - values.seat * 10 : 150 } }),
+  };
+  const svg = schemeSvg(mod, testEq, 'eq-t-a', { seat: 3, grip: 'red', mine: 9, gone: 1, extra: 5 });
+  assert.deepEqual(calls, [{ exerciseId: 'eq-t-a', mini: false, values: { seat: 3, grip: 'red' } }],
+    'лише дійсні значення активних регулювань (9 поза 1…3, видалене й чуже — ні)');
+  assert.match(svg, /data-marker="seat"[\s\S]*?<circle[^>]*cx="100"[^>]*cy="170"/, 'мітка — там, куди її ставить значення');
+  assert.match(markerOf(svg, 'seat'), /is-set/);
+  // без вибору — типове місце, мітка порожня, значення не показується
+  const none = schemeSvg(mod, testEq, 'eq-t-a', {});
+  assert.deepEqual(calls[1].values, {});
+  assert.match(none, /data-marker="seat"[\s\S]*?<circle[^>]*cx="100"[^>]*cy="150"/);
+  assert.match(markerOf(none, 'seat'), /is-empty/);
+  assert.match(markerOf(none, 'seat'), /data-value=""/);
+  assert.match(schemeSvg(mod, testEq, 'eq-t-a', { seat: 7 }), /data-marker="seat"[\s\S]*?cy="150"/, 'поза 1…5 — типове місце');
+  assert.equal(schemeMarkers(mod, 'eq-t-a', { seat: 2 }).seat.y, 180);
+  assert.equal(schemeMarkers(mod, 'eq-t-a').seat.y, 150, 'без values — як раніше');
+  // старі модулі: MARKERS-об'єкт і MARKERS(exerciseId) про значення не знають — малюються як були
+  const plain = schemeSvg(testModule(), testEq, 'eq-t-a', { seat: 3 });
+  assert.ok(plain.includes('id="machine-full-eq-t-a"'));
+  assert.match(plain, /data-marker="seat"[\s\S]*?<circle[^>]*cx="120"[^>]*cy="150"/);
+  assert.match(markerOf(plain, 'seat'), /data-value="3"/);
+  const byEx = { ...testModule(), MARKERS: (exId) => (exId === 'eq-t-b' ? { seat: { x: 10, y: 20 } } : {}) };
+  assert.match(schemeSvg(byEx, testEq, 'eq-t-b', { seat: 4 }), /data-marker="seat"[\s\S]*?cx="10"[^>]*cy="20"/);
+});
+
+// F6 (S1): 23 кнопки висоти кросовера не тягнуться стовпчиком на два екрани.
+test('кнопки позицій у вікні вибору: до 8 — стовпчиком N…1, як було; більше — сіткою по 5, угорі найвищі', () => {
+  for (const n of [2, 5, 7, 8]) {
+    const lay = positionLayout(n);
+    assert.equal(lay.grid, false, `${n}: стовпчиком`);
+    assert.deepEqual(lay.order, Array.from({ length: n }, (_, i) => n - i), `${n}: згори найвища`);
+  }
+  const lay = positionLayout(23);
+  assert.equal(lay.grid, true);
+  assert.equal(lay.cols, 5);
+  // ряди згори вниз; у ряду — за зростанням; неповний ряд — унизу (1 — ліворуч унизу, 23 — праворуч угорі)
+  assert.deepEqual(lay.order, [19, 20, 21, 22, 23, 14, 15, 16, 17, 18, 9, 10, 11, 12, 13, 4, 5, 6, 7, 8, 1, 2, 3]);
+  for (const n of [9, 10, 12, 16, 40]) {
+    const { grid, order } = positionLayout(n);
+    assert.ok(grid, `${n}: сіткою`);
+    assert.deepEqual([...order].sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i + 1), `${n}: кожна позиція рівно раз`);
+  }
+  assert.deepEqual(positionLayout(10).order, [6, 7, 8, 9, 10, 1, 2, 3, 4, 5]);
+  assert.deepEqual(positionLayout(0).order, []);
 });
 
 test('старий модуль (draw) малюється як раніше', () => {
