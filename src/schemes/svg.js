@@ -54,6 +54,16 @@ export function imageArt(href, label, { width = 360, height = 270 } = {}) {
     + `<g class="sc-person">${el('image', { href, x: 0, y: 0, width, height, preserveAspectRatio: 'xMidYMid slice' })}</g></svg>`;
 }
 
+/** Мініатюра студійного 3D-рендера для значка в меню тренажерів (легкий зум прибирає зайві поля). */
+export function imageMiniArt(href, { width = 360, height = 270, zoom = 1.18 } = {}) {
+  const w = Math.round(width * zoom);
+  const h = Math.round(height * zoom);
+  const x = Math.round((width - w) / 2);
+  const y = Math.round((height - h) / 2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="scheme-mini scheme-mini-img" aria-hidden="true">`
+    + `${el('image', { href, x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid slice' })}</svg>`;
+}
+
 /** Активне регулювання з переданих (без видалених). */
 export const pickAdj = (adjustments, id) => (adjustments || []).find((a) => a.id === id && !a.deleted) || null;
 

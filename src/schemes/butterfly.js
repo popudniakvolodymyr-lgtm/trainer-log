@@ -3,7 +3,7 @@
 // Вправи: «Зведення рук» (eq-03-a) — спиною до спинки, руки на ручках;
 // «Відведення рук назад» (eq-03-b) — грудьми до спинки, обличчям до вежі.
 
-import { C, el, esc, text, imageArt } from './svg.js';
+import { C, el, esc, text, imageArt, imageMiniArt } from './svg.js';
 import { P3, heightPicker } from './upper.js';
 
 export const id = 'butterfly';
@@ -59,18 +59,7 @@ export const PICKERS = {
   seat: heightPicker('seat', HINTS),
 };
 
-const MINI_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" class="scheme-mini" aria-hidden="true">'
-  + '<ellipse cx="60" cy="91" rx="46" ry="7" fill="#dfe6ec"/>'
-  + '<rect x="18" y="12" width="28" height="72" rx="4.5" fill="#37414a"/>'
-  + '<rect x="25" y="18" width="16" height="58" rx="2.5" fill="#c5cfd6"/>'
-  + '<path d="M36 82 L80 90" stroke="#37414a" stroke-width="5.5" stroke-linecap="round"/>'
-  + '<path d="M38 14 L76 11" stroke="#37414a" stroke-width="5.5" stroke-linecap="round"/>'
-  + '<path d="M62 13 L79 89" stroke="#37414a" stroke-width="5.5" stroke-linecap="round"/>'
-  + '<rect x="61" y="38" width="12" height="26" rx="4.5" fill="#2d4740"/>'
-  + '<rect x="66" y="65" width="24" height="8" rx="3.5" fill="#2d4740"/>'
-  + '<path d="M68 12 C52 15, 45 25, 44 50" fill="none" stroke="#37414a" stroke-width="5" stroke-linecap="round"/>'
-  + '<path d="M74 12 C92 16, 100 26, 100 54" fill="none" stroke="#37414a" stroke-width="5" stroke-linecap="round"/>'
-  + '<circle cx="71" cy="12" r="6" fill="#d5dde3"/></svg>';
+const MINI_SVG = imageMiniArt('images/schemes/butterfly-a.webp');
 
 const FRONT_SVG = imageArt(
   'images/schemes/butterfly-a.webp',

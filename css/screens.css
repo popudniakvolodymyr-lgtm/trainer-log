@@ -50,12 +50,13 @@
 .eq-btn:active { transform: scale(0.98); }
 .eq-btn.is-rare { opacity: 0.55; filter: grayscale(1); }
 .eq-name { display: block; font-weight: 700; line-height: 1.2; font-size: 0.95em; }
-/* значок тренажера ліворуч від назви (Q1): світла плашка, щоб силует читався і в темній темі */
+/* значок тренажера ліворуч від назви (Q1): світла плашка, щоб силует або 3D-прев'ю читались і в темній темі */
 .eq-ico {
-  float: left; width: 40px; height: 34px; padding: 2px; margin: 0 8px 2px 0;
+  float: left; width: 44px; height: 34px; padding: 2px; margin: 0 8px 2px 0;
   display: flex; align-items: center; justify-content: center;
-  background: #eef2f0; border-radius: 8px; line-height: 0;
+  background: #f3f5f8; border-radius: 8px; line-height: 0; overflow: hidden;
 }
+.eq-ico:has(.scheme-mini-img) { padding: 0; }
 .eq-ico svg { display: block; width: 100%; height: 100%; }
 .eq-text { display: block; }
 .eq-sub { display: block; font-size: 0.8rem; color: var(--muted); line-height: 1.2; margin-top: 2px; }

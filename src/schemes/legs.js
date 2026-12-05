@@ -12,7 +12,7 @@
 // ортографічна камера з поворотом (yaw) і нахилом згори (pitch), грані й деталі сортуються за глибиною.
 // Ті самі цеглинки бере cardio.js.
 
-import { C, el, esc, text, imageArt } from './svg.js';
+import { C, el, esc, text, imageArt, imageMiniArt } from './svg.js';
 
 // --- вектори ------------------------------------------------------------------------------
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -564,8 +564,11 @@ export function artModule({ id, label, view, build, image, imageMarkers, ADJUSTM
     const key = `${exerciseId ?? ''}|${mini ? 1 : 0}`;
     if (!cache.has(key)) {
       const name = typeof label === 'function' ? label(exerciseId) : label;
-      if (!mini && image) {
-        cache.set(key, { svg: imageArt(image, name), marks: { ...(imageMarkers || {}) } });
+      if (image) {
+        cache.set(key, {
+          svg: mini ? imageMiniArt(image) : imageArt(image, name),
+          marks: mini ? {} : { ...(imageMarkers || {}) },
+        });
       } else {
         const [yaw, pitch] = typeof view === 'function' ? view(exerciseId) : view;
         const S = scene(id, camera(yaw, pitch), { mini });

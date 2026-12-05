@@ -10,7 +10,11 @@
 // 3D-цеглинки експортуються для butterfly.js і low-row.js; lever-pulldown.js реекспортує свою схему звідси.
 // Сховані в каталозі (№1, №13, №23) схем не мають — для них заглушка.
 
-import { C, el, esc, text, imageArt } from './svg.js';
+import { C, el, esc, text, imageArt, imageMiniArt } from './svg.js';
+const img = (mini, href, label, markers = {}) => ({
+  svg: mini ? imageMiniArt(href) : imageArt(href, label),
+  markers,
+});
 import { handleArt } from './handles.js';
 import { DUMBBELLS } from './dumbbells.js';
 
@@ -698,12 +702,7 @@ const plateChestPress = artModule({
   HINTS: SEAT_HINTS,
   PICKERS: { seat: heightPicker('seat', SEAT_HINTS) },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/plate-chest-press.webp', 'Тренажер «Жим у тренажері»: сидячи, ручки біля грудей — жим уперед'),
-        markers: { seat: { x: 198, y: 211 } },
-      };
-    }
+    return img(mini, 'images/schemes/plate-chest-press.webp', 'Тренажер «Жим у тренажері»: сидячи, ручки біля грудей — жим уперед', { seat: { x: 198, y: 211 } });
     const S = scene3d({ yaw: 28, pitch: 24, mini });
     floorShadow(S, 0, -4, 82, 74);
     baseFrame(S, { x: 42, y0: -62, y1: 54, cross: [-58, 48], mid: [-58, 0] });
@@ -742,12 +741,7 @@ const lateralRaise = artModule({
   HINTS: SEAT_HINTS,
   PICKERS: { seat: heightPicker('seat', SEAT_HINTS) },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/lateral-raise.webp', 'Тренажер «Відведення рук сидячи»: лікті на подушках важелів ідуть у сторони вгору'),
-        markers: { seat: { x: 126, y: 204 } },
-      };
-    }
+    return img(mini, 'images/schemes/lateral-raise.webp', 'Тренажер «Відведення рук сидячи»: лікті на подушках важелів ідуть у сторони вгору', { seat: { x: 126, y: 204 } });
     const S = scene3d({ yaw: 24, pitch: 24, mini });
     floorShadow(S, 0, -30, 80, 72);
     baseFrame(S, { x: 34, y0: -96, y1: 40, cross: [34], mid: [-70, 0] });
@@ -935,12 +929,7 @@ const plateShoulderPress = artModule({
     seat: heightPicker('seat', SEAT_HINTS),
   },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/plate-shoulder-press.webp', 'Тренажер «Жим у тренажері сидячи» (плечі): ручки біля плечей — жим угору'),
-        markers: { 'grip-pos': { x: 186, y: 84 }, seat: { x: 232, y: 224 } },
-      };
-    }
+    return img(mini, 'images/schemes/plate-shoulder-press.webp', 'Тренажер «Жим у тренажері сидячи» (плечі): ручки біля плечей — жим угору', { 'grip-pos': { x: 186, y: 84 }, seat: { x: 232, y: 224 } });
     const S = scene3d({ yaw: 26, pitch: 24, mini });
     floorShadow(S, 0, -2, 86, 66);
     baseFrame(S, { x: 60, y0: -42, y1: 44, cross: [-38, 38], mid: [-38, 38] });
@@ -976,17 +965,13 @@ const abStation = artModule({
   id: 'ab-station',
   build(exerciseId, mini) {
     const crunch = exerciseId === 'eq-15-b';
-    if (!mini) {
-      return {
-        svg: imageArt(
-          crunch ? 'images/schemes/ab-crunch.webp' : 'images/schemes/ab-rotation.webp',
-          crunch
-            ? 'Тренажер «Прес» — Скручування: ручки біля голови, корпус уперед-униз'
-            : 'Тренажер «Прес» — Ротація: поворот корпусу вліво-вправо на поворотному сидінні',
-        ),
-        markers: {},
-      };
-    }
+    return img(
+      mini,
+      crunch ? 'images/schemes/ab-crunch.webp' : 'images/schemes/ab-rotation.webp',
+      crunch
+        ? 'Тренажер «Прес» — Скручування: ручки біля голови, корпус уперед-униз'
+        : 'Тренажер «Прес» — Ротація: поворот корпусу вліво-вправо на поворотному сидінні',
+    );
     const S = scene3d({ yaw: 28, pitch: 24, mini });
     floorShadow(S, -8, -6, 96, 70);
     tower(S, [-86, -48, 0], [-58, 30, 152], P3.panelArp);
@@ -1093,12 +1078,7 @@ const assistedPullup = gravitron('assisted-pullup', false);
 const tricepsPress = artModule({
   id: 'triceps-press',
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/triceps-press.webp', 'Тренажер «Жим на трицепс»: обидві руки на ручках біля стегон — тиснути вниз'),
-        markers: {},
-      };
-    }
+    return img(mini, 'images/schemes/triceps-press.webp', 'Тренажер «Жим на трицепс»: обидві руки на ручках біля стегон — тиснути вниз');
     const S = scene3d({ yaw: 26, pitch: 24, mini });
     floorShadow(S, -16, -4, 96, 66);
     tower(S, [-100, -44, 0], [-70, 26, 156], P3.panelArp);
@@ -1171,12 +1151,7 @@ export const leverPulldown = artModule({
     roller: heightPicker('roller', ROLLER_HINTS),
   },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/lever-pulldown.webp', 'Вертикальна тяга (тяга зверху вниз): ручки-Г над головою, валік на колінах'),
-        markers: { 'grip-pos': { x: 248, y: 52 }, roller: { x: 168, y: 158 } },
-      };
-    }
+    return img(mini, 'images/schemes/lever-pulldown.webp', 'Вертикальна тяга (тяга зверху вниз): ручки-Г над головою, валік на колінах', { 'grip-pos': { x: 248, y: 52 }, roller: { x: 168, y: 158 } });
     const S = scene3d({ yaw: 40, pitch: 22, mini });
     floorShadow(S, 0, 30, 70, 86);
     // основа: поздовжня балка й поперечки
@@ -1273,12 +1248,7 @@ const leverRow = artModule({
   HINTS: SEAT_HINTS,
   PICKERS: { seat: heightPicker('seat', SEAT_HINTS), grip: rowGripPicker },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/lever-row.webp', 'Горизонтальна тяга (тяга до себе): грудьми до подушки, ручки на рівні грудей'),
-        markers: { seat: { x: 212, y: 178 }, grip: { x: 246, y: 78 } },
-      };
-    }
+    return img(mini, 'images/schemes/lever-row.webp', 'Горизонтальна тяга (тяга до себе): грудьми до подушки, ручки на рівні грудей', { seat: { x: 212, y: 178 }, grip: { x: 246, y: 78 } });
     const S = scene3d({ yaw: 36, pitch: 24, mini });
     floorShadow(S, 0, 10, 84, 70);
     baseFrame(S, { x: 32, y0: -40, y1: 66, cross: [-36, 62], mid: [-36, 62] });
@@ -1314,12 +1284,7 @@ const leverRow = artModule({
 const cablePull = artModule({
   id: 'cable-pull',
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/cable-pull.webp', 'Тренажер «Тяга в блоці»: грудьми до подушки, ручки до себе'),
-        markers: {},
-      };
-    }
+    return img(mini, 'images/schemes/cable-pull.webp', 'Тренажер «Тяга в блоці»: грудьми до подушки, ручки до себе');
     const S = scene3d({ yaw: 36, pitch: 24, mini });
     floorShadow(S, -10, 14, 96, 74);
     tower(S, [-100, -60, 0], [-70, 10, 156], P3.panelArp);
@@ -1357,12 +1322,7 @@ const latPulldown = artModule({
   HINTS: ROLLER_HINTS,
   PICKERS: { handle: handlePicker, roller: heightPicker('roller', ROLLER_HINTS) },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/lat-pulldown.webp', 'Тренажер «Тяга вертикального блоку»: ручка на тросі над головою, стегна під валиком'),
-        markers: { handle: { x: 208, y: 118 }, roller: { x: 170, y: 166 } },
-      };
-    }
+    return img(mini, 'images/schemes/lat-pulldown.webp', 'Тренажер «Тяга вертикального блоку»: ручка на тросі над головою, стегна під валиком', { handle: { x: 208, y: 118 }, roller: { x: 170, y: 166 } });
     const S = scene3d({ yaw: 56, pitch: 20, mini });
     floorShadow(S, 0, 30, 64, 80);
     tower(S, [-28, 62, 0], [28, 94, 206]);
@@ -1462,12 +1422,7 @@ const pullupBar = artModule({
   ADJUSTMENTS: ['grip'],
   PICKERS: { grip: barGripPicker },
   build(exerciseId, mini) {
-    if (!mini) {
-      return {
-        svg: imageArt('images/schemes/pullup-bar.webp', 'Турнік: людина висить на перекладині, підтягування'),
-        markers: { grip: { x: 190, y: 40 } },
-      };
-    }
+    return img(mini, 'images/schemes/pullup-bar.webp', 'Турнік: людина висить на перекладині, підтягування', { grip: { x: 190, y: 40 } });
     const S = scene3d({ yaw: 30, pitch: 18, mini });
     floorShadow(S, 0, 0, 84, 50);
     for (const s of [-1, 1]) {
