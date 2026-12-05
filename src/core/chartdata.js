@@ -75,19 +75,19 @@ export function chartSeries(weightMode, sessions) {
       };
     }
     case 'bodyweight': {
-      const withExtra = sets.some((x) => isNum(x.set.extra) && x.set.extra > 0);
-      if (withExtra) {
-        const pts = sets.map((x) => ({ t: x.t, y: isNum(x.set.extra) ? x.set.extra : 0, label: repsLabel(x.set), n: x.n }));
-        return {
-          series: nonEmpty([makeSeries('extra', 'Додаткова вага, кг', 'кг', COLORS.primary, pts)]),
-          yUnit: 'кг',
-        };
-      }
-      const pts = sets.map((x) => ({ t: x.t, y: x.set.reps, label: '', n: x.n }));
-      return {
-        series: nonEmpty([makeSeries('reps', 'Повторення', 'повт.', COLORS.primary, pts)]),
-        yUnit: 'повт.',
-      };
+      // Дві незалежні серії (як на кардіо): підходи без дод. ваги — «Повторення» (ліворуч),
+      // з дод. вагою — «Додаткова вага, кг» (праворуч, із підписом повторень ×N), без провалів у 0.
+      const hasExtra = (set) => isNum(set.extra) && set.extra > 0;
+      const reps = sets.filter((x) => !hasExtra(x.set) && isNum(x.set.reps))
+        .map((x) => ({ t: x.t, y: x.set.reps, label: '', n: x.n }));
+      const extra = sets.filter((x) => hasExtra(x.set))
+        .map((x) => ({ t: x.t, y: x.set.extra, label: repsLabel(x.set), n: x.n }));
+      const series = nonEmpty([
+        makeSeries('reps', 'Повторення', 'повт.', COLORS.primary, reps),
+        makeSeries('extra', 'Додаткова вага, кг', 'кг', COLORS.secondary, extra),
+      ]);
+      const yUnit = reps.length && extra.length ? 'повт. / кг' : extra.length ? 'кг' : 'повт.';
+      return { series, yUnit };
     }
     case 'cardio': {
       const minutes = sets.filter((x) => isNum(x.set.minutes))

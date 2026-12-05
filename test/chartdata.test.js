@@ -57,14 +57,26 @@ test('турнік без ваги — серія повторень', () => {
   assert.deepEqual(res.series[0].points.map((p) => p.y), [8, 10, 9]);
 });
 
-test('турнік із додатковою вагою — вага по вертикалі, повторення підписом', () => {
+test('турнік із додатковою вагою: дві осі — повторення без ваги і дод. вага окремо, без провалів у 0', () => {
   const res = chartSeries('bodyweight', [
     session('2026-10-10', [{ reps: 8, extra: null }]),
-    session('2026-10-17', [{ reps: 6, extra: 7.5 }]),
+    session('2026-10-17', [{ reps: 5, extra: 0 }, { reps: 6, extra: 7.5 }, { reps: 5, extra: 15 }]),
   ]);
-  assert.equal(res.yUnit, 'кг');
-  assert.deepEqual(res.series[0].points.map((p) => p.y), [0, 7.5]);
-  assert.deepEqual(res.series[0].points.map((p) => p.label), ['×8', '×6']);
+  assert.equal(res.yUnit, 'повт. / кг');
+  assert.equal(res.series.length, 2);
+  const [reps, extra] = res.series;
+  assert.equal(reps.key, 'reps');
+  assert.equal(reps.unit, 'повт.');
+  assert.deepEqual(reps.points.map((p) => p.y), [8, 5]);
+  assert.equal(extra.key, 'extra');
+  assert.equal(extra.unit, 'кг');
+  assert.deepEqual(extra.points.map((p) => p.y), [7.5, 15]);
+  assert.deepEqual(extra.points.map((p) => p.label), ['×6', '×5']);
+  // лише підходи з дод. вагою — одна серія у кг
+  const onlyExtra = chartSeries('bodyweight', [session('2026-10-17', [{ reps: 6, extra: 10 }])]);
+  assert.equal(onlyExtra.yUnit, 'кг');
+  assert.equal(onlyExtra.series.length, 1);
+  assert.equal(onlyExtra.series[0].key, 'extra');
 });
 
 test('кардіо: тривалість і дистанція — дві серії; підхід без км не дає точки дистанції', () => {

@@ -111,17 +111,18 @@ export function renderChart(container, result) {
   axes.forEach((axis, i) => {
     const right = i === 1;
     const color = dual ? series.find((s) => s.unit === axis.unit).color : null;
+    const axisStyle = color ? { fill: color } : null;
     axis.ticks.forEach((v) => {
       const yy = y(axis, v);
       if (i === 0) kids.push(h('line', { class: 'chart-grid', x1: pad.left, x2: W - pad.right, y1: yy, y2: yy }));
       kids.push(h('text', {
         class: 'chart-tick', x: right ? W - pad.right + 4 : pad.left - 5, y: yy + 3.5,
-        'text-anchor': right ? 'start' : 'end', fill: color,
+        'text-anchor': right ? 'start' : 'end', style: axisStyle,
       }, formatNumber(v)));
     });
     kids.push(h('text', {
       class: 'chart-unit', x: right ? W - pad.right : pad.left, y: 10,
-      'text-anchor': right ? 'end' : 'start', fill: color,
+      'text-anchor': right ? 'end' : 'start', style: axisStyle,
     }, axis.unit));
   });
 
