@@ -558,16 +558,18 @@ export function render(S, label) {
  *   { id, label, view: [yaw, pitch] | (exerciseId) → [yaw, pitch], build(S, exerciseId), ADJUSTMENTS?, HINTS?, PICKERS? }
  * art і MARKERS кешуються (малюнок не залежить від значень клієнта).
  */
-export function artModule({ id, label, view, build, image, imageMarkers, ADJUSTMENTS = [], HINTS = {}, PICKERS }) {
+export function artModule({ id, label, view, build, image, imageMarkers, imageTag = null, ADJUSTMENTS = [], HINTS = {}, PICKERS }) {
   const cache = new Map();
   const get = (exerciseId, mini) => {
     const key = `${exerciseId ?? ''}|${mini ? 1 : 0}`;
     if (!cache.has(key)) {
       const name = typeof label === 'function' ? label(exerciseId) : label;
-      if (image) {
+      const imgHref = typeof image === 'function' ? image(exerciseId) : image;
+      if (imgHref) {
+        const m = typeof imageMarkers === 'function' ? imageMarkers(exerciseId) : imageMarkers;
         cache.set(key, {
-          svg: mini ? imageMiniArt(image) : imageArt(image, name),
-          marks: mini ? {} : { ...(imageMarkers || {}) },
+          svg: mini ? imageMiniArt(imgHref) : imageArt(imgHref, name, { tag: imageTag }),
+          marks: mini ? {} : { ...(m || {}) },
         });
       } else {
         const [yaw, pitch] = typeof view === 'function' ? view(exerciseId) : view;

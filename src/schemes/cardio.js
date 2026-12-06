@@ -92,9 +92,16 @@ function elliptical(S) {
 
 const DRAW = { treadmill, bike, elliptical };
 
+const IMAGES = {
+  treadmill: 'images/schemes/cardio-treadmill.webp',
+  bike: 'images/schemes/cardio-bike.webp',
+  elliptical: 'images/schemes/cardio-elliptical.webp',
+};
+
 export const SCHEMES = [artModule({
   id: 'cardio',
   label: (exerciseId) => LABELS[kindOf(exerciseId)],
+  image: (exerciseId) => IMAGES[kindOf(exerciseId)],
   view: [-40, 24],
   build(S, exerciseId) { DRAW[kindOf(exerciseId)](S); },
 })];

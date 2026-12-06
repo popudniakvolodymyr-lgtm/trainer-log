@@ -1034,37 +1034,13 @@ function gravitron(id, dip) {
   return artModule({
     id,
     build(exerciseId, mini) {
-      const S = scene3d({ yaw: 28, pitch: 22, mini });
-      floorShadow(S, 0, -36, 74, 66);
-      tower(S, [-26, -96, 0], [26, -66, 206], P3.panelArp);
-      beam(S, [-42, -70, 3], [42, -70, 3], 8, 6, FR);
-      for (const s of [-1, 1]) {
-        beam(S, [s * 38, -70, 3], [s * 38, 30, 3], 8, 6, FR);
-        beam(S, [s * 36, -34, 0], [s * 36, -34, 262], 9, 9, P3.orange);
-        // бруси
-        beam(S, [s * 36, -34, 144], [s * 29, 6, 144], 6, 6, P3.orange);
-        grip(S, [[s * 29, 2, 144], [s * 28, 26, 144]], { w: 5 });
-        // ручки для підтягувань угорі
-        beam(S, [s * 36, -34, 254], [s * 34, 4, 254], 6, 6, P3.orange);
-        grip(S, [[s * 34, 4, 254], [s * 27, 12, 242]], { w: 5 });
-      }
-      beam(S, [-40, -34, 262], [40, -34, 262], 9, 9, P3.orange);
-      // платформа під коліна на важелі
-      beam(S, [0, -66, 60], [0, -4, 96], 7, 7, P3.orange);
-      box(S, [-17, -22, 96], [17, 14, 103], P3.pad);
-      // сходинка
-      box(S, [-22, 18, 30], [22, 34, 34], P3.metal);
-      beam(S, [0, 26, 3], [0, 26, 30], 6, 6, FR);
-      human(S, {
-        pelvis: [0, 9, 150],
-        hand: dip ? (s) => [s * 28, 12, 145] : (s) => [s * 29, 8, 248],
-        elbowPole: dip ? (s) => [s * 0.3, -1, 0] : (s) => [s, 0, -0.2],
-        ankle: (s) => [s * 10, -22, 109], knee: (s) => [s * 10, 10, 108],
-        toe: () => [0, -1, -0.2],
-      });
-      return renderScene(S, dip
-        ? 'Тренажер «Віджимання в гравітроні»: коліна на платформі, руки на брусах'
-        : 'Тренажер «Підтягування в гравітроні»: коліна на платформі, руки на ручках угорі', { maxH: 380 });
+      return img(
+        mini,
+        dip ? 'images/schemes/assisted-dip.webp' : 'images/schemes/assisted-pullup.webp',
+        dip
+          ? 'Тренажер «Віджимання в гравітроні»: коліна на платформі, руки на брусах'
+          : 'Тренажер «Підтягування в гравітроні»: коліна на платформі, руки на ручках угорі',
+      );
     },
   });
 }
@@ -1111,28 +1087,7 @@ const tricepsPress = artModule({
 const cableCurl = artModule({
   id: 'cable-curl',
   build(exerciseId, mini) {
-    const S = scene3d({ yaw: 28, pitch: 24, mini });
-    floorShadow(S, -16, 4, 96, 66);
-    tower(S, [-100, -36, 0], [-70, 30, 156], P3.panelArp);
-    beam(S, [-70, -26, 3], [0, -26, 3], 7, 6, FR);
-    beam(S, [0, -26, 3], [0, 56, 3], 7, 6, FR);
-    beam(S, [-36, 52, 3], [36, 52, 3], 7, 6, FR);
-    seatOnPost(S, { y: -6, top: SEAT_TOP + 2, pin: false });
-    // похила подушка під плечі
-    beam(S, [0, 52, 3], [0, 40, 72], 8, 8, FR);
-    beam(S, [0, 20, 89], [0, 46, 70], 50, 7, P3.pad, { bias: -8 });
-    for (const s of [-1, 1]) {
-      box(S, [s * 32 - 4, 26, 82], [s * 32 + 4, 36, 94], FR);
-      beam(S, [s * 32, 31, 88], [s * 32, 26, 114], 6, 6, P3.orange);
-      grip(S, [[s * 32, 26, 114], [s * 13, 26, 114]]);
-    }
-    human(S, {
-      pelvis: [0, -8, SEAT_TOP + 11], lean: 0.32,
-      hand: (s) => [s * 19, 26, 114],
-      elbow: (s) => [s * 21, 31, 88],
-      ...seatedLegs(42, 18),
-    });
-    return renderScene(S, 'Тренажер «Згинання рук у блоці»: плечі на похилій подушці, згинати обидві руки');
+    return img(mini, 'images/schemes/cable-curl.webp', 'Тренажер «Згинання рук у блоці»: плечі на похилій подушці, згинати обидві руки');
   },
 });
 

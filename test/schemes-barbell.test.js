@@ -109,7 +109,8 @@ test('значок: art({mini:true}) — штанга без людини для
     checkArt(mini, `bb-${slug}`, true, `${slug} mini`);
     assert.ok(mini.includes('data-icon="barbell"'), `${slug}: значок штанги`);
     assert.ok(!mini.includes('sc-person'), `${slug}: у значку людини немає`);
-    assert.ok(mini.length < mod(slug).art({ exerciseId: exOf(slug), mini: false }).length);
+    const full = mod(slug).art({ exerciseId: exOf(slug), mini: false });
+    assert.ok(full.includes('<image ') || mini.length < full.length);
     assert.equal(equipmentIcon(eqOf(slug)), mini, `${slug}: значок меню`);
     minis.add(mini);
   }

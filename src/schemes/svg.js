@@ -48,10 +48,12 @@ export function svgRoot(width, height, label, inner) {
 }
 
 /** Студійний 3D-рендер (WebP) усередині SVG-контейнера: поверх нього withMarkers кладе клікабельні мітки. */
-export function imageArt(href, label, { width = 360, height = 270 } = {}) {
+export function imageArt(href, label, { width = 360, height = 270, tag = null } = {}) {
+  const img = el('image', { href, x: 0, y: 0, width, height, preserveAspectRatio: 'xMidYMid slice' });
+  const inner = tag ? `<g class="${esc(tag)}">${img}</g>` : img;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="scheme-svg scheme-art"`
     + ` role="img" aria-label="${esc(label)}">`
-    + `<g class="sc-person">${el('image', { href, x: 0, y: 0, width, height, preserveAspectRatio: 'xMidYMid slice' })}</g></svg>`;
+    + `<g class="sc-person">${inner}</g></svg>`;
 }
 
 /** Мініатюра студійного 3D-рендера для значка в меню тренажерів (легкий зум прибирає зайві поля). */

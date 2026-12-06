@@ -417,14 +417,27 @@ function stancePicker(value, adj) {
 
 const PICKERS_OF = { grip: { grip: gripPicker }, stance: { stance: stancePicker } };
 
+const BB_IMAGES = {
+  bench: { href: 'images/schemes/bb-bench.webp', markers: { grip: { x: 190, y: 101 } } },
+  incline: { href: 'images/schemes/bb-incline.webp', markers: { grip: { x: 200, y: 77 } } },
+  deadlift: { href: 'images/schemes/bb-deadlift.webp', markers: { stance: { x: 186, y: 226 } } },
+  romanian: { href: 'images/schemes/bb-romanian.webp' },
+  squat: { href: 'images/schemes/bb-squat.webp' },
+  row: { href: 'images/schemes/bb-row.webp' },
+};
+
 // ======================================================================
 // Модулі
 // ======================================================================
 function barbellModule(slug) {
   const meta = META[slug];
+  const img = BB_IMAGES[slug];
   const m = artModule({
     id: `bb-${slug}`,
     label: `Схема вправи «${meta.name}»: людина зі штангою`,
+    image: img ? img.href : null,
+    imageMarkers: img ? img.markers : undefined,
+    imageTag: img ? 'sc-barbell' : null,
     view: meta.view,
     ADJUSTMENTS: meta.adj ? [meta.adj] : [],
     PICKERS: meta.adj ? PICKERS_OF[meta.adj] : undefined,
