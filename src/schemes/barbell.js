@@ -424,6 +424,10 @@ const BB_IMAGES = {
   romanian: { href: 'images/schemes/bb-romanian.webp' },
   squat: { href: 'images/schemes/bb-squat.webp' },
   row: { href: 'images/schemes/bb-row.webp' },
+  ohp: { href: 'images/schemes/bb-ohp.webp' },
+  curl: { href: 'images/schemes/bb-curl.webp' },
+  skull: { href: 'images/schemes/bb-skull.webp' },
+  'hip-thrust': { href: 'images/schemes/bb-hip-thrust.webp' },
 };
 
 // ======================================================================

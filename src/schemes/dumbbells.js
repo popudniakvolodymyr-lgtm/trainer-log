@@ -1,6 +1,7 @@
 // Збірка 3D-схем для «Гантелі» (12 вправ) у єдиному студійному стилі ¾ (3D-двигун з legs.js).
 // Зберігає контракт draw() для сумісності з реєстром і тестами; значок меню для групи дає index.js.
 
+import { imageArt } from './svg.js';
 import {
   P, camera, scene, render, box, beam, cyl, tube, sphere, person, vec,
 } from './legs.js';
@@ -285,6 +286,12 @@ const BUILD = {
   },
 };
 
+const DB_IMAGES = {
+  'db-curl': 'images/schemes/db-curl.webp',
+  'db-bench-curl': 'images/schemes/db-bench-curl.webp',
+  'db-lateral': 'images/schemes/db-lateral.webp',
+};
+
 export const DUMBBELLS = Object.entries(BUILD).map(([id, cfg]) => {
   let cached = null;
   return {
@@ -293,9 +300,14 @@ export const DUMBBELLS = Object.entries(BUILD).map(([id, cfg]) => {
     HINTS: {},
     draw() {
       if (!cached) {
-        const S = scene(id, camera(cfg.view[0], cfg.view[1]), { mini: false });
-        cfg.build(S);
-        cached = render(S, `Схема вправи з гантелями «${cfg.name}»`).svg;
+        const label = `Схема вправи з гантелями «${cfg.name}»`;
+        if (DB_IMAGES[id]) {
+          cached = imageArt(DB_IMAGES[id], label);
+        } else {
+          const S = scene(id, camera(cfg.view[0], cfg.view[1]), { mini: false });
+          cfg.build(S);
+          cached = render(S, label).svg;
+        }
       }
       return cached;
     },
