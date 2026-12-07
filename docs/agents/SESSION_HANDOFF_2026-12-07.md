@@ -16,7 +16,7 @@
 - **Відкладені правки:** `eq-14` (жим сидячи плечі) поки залишено поточний 3D-рендер — переробимо, коли користувач скине фото із залу; Кросовер (6 вправ) — уточнити, чи переводити зі SVG із рухомою кареткою 1…23 на статичні 3D WebP. Не чіпати незакомічений WIP у `.autopilot/2026-10-17-trainer-log--wip/`.
 
 ## Next step
-Після оновлення квоти догенерувати 9 решти гантелей (`db-hammer`, `db-front`, `db-press`, `db-fly`, `db-seated-press`, `db-row`, `db-overhead`, `db-lunge`, `db-squat`) у `src/schemes/dumbbells.js`, додати в `sw.js` `PRECACHE`, перевірити `node --test`, закомітити й запушити в `origin/main`.
+Після оновлення квоти догенерувати 9 решти гантелей (`db-hammer`, `db-front`, `db-press`, `db-fly`, `db-seated-press`, `db-row`, `db-overhead`, `db-lunge`, `db-squat`) у `src/schemes/dumbbells.js` та студійний WebP для `seated-calf` (`eq-calf-seated`, поки на 3D SVG), додати в `sw.js` `PRECACHE`, перевірити `node --test`, закомітити й запушити в `origin/main`.
 
 ## First message
 ```

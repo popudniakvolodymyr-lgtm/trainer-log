@@ -513,7 +513,7 @@ const LEG_CURL6 = [
 
 test('v5 → v6: незмінене тренером — точно як новий каталог (23 висоти, валік 6, важіль 7 без ⚠); повторно — нічого', () => {
   const { changed, byId } = apply(V5());
-  assert.equal(CATALOG_VERSION, 6);
+  assert.ok(CATALOG_VERSION >= 6);
   assert.deepEqual(byId['eq-crossover'].adjustments[0], HEIGHT6);
   assert.deepEqual(byId['eq-crossover'].adjustments[1], HANDLE_V1, 'ручка кросовера — без змін');
   assert.deepEqual(byId['eq-07'].adjustments, LEG_CURL6);
@@ -643,4 +643,14 @@ test('usedAdj: регулювання, використане в set.adj жив�
   const { byId } = apply(V1(), data);
   assert.deepEqual(byId['eq-18'].adjustments.map((a) => a.id), ['handle'], 'ручка з живої сесії лишилась');
   assert.ok(!byId['eq-21'].adjustments.some((a) => a.id === 'grip'), 'видалена сесія не тримає старе регулювання');
+});
+
+test('v6 → v7: на встановлених телефонах додається «Підйом на носки сидячи (ікри)», старе не губиться', () => {
+  const v6 = seedEquipment()
+    .filter((e) => e.id !== 'eq-calf-seated')
+    .map((e) => ({ ...e, catalogVersion: 6 }));
+  const { byId } = apply(v6);
+  assert.equal(CATALOG_VERSION, 7);
+  assert.deepEqual(byId['eq-calf-seated'], SEED['eq-calf-seated']);
+  assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
 });

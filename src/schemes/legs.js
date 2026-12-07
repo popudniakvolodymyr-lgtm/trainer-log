@@ -1299,6 +1299,74 @@ function extPicker(which, value, adj) {
   return pickerRoot(360, 252, `${adj.label}: поділки на трубі під сидінням, позиції 1…${n}`, parts.join(''));
 }
 
+// ======================================================================
+// 8. Підйом на носки сидячи (eq-calf-seated, seated-calf): сидіння, підніжка під носки попереду,
+// важіль з шарніром під сидінням, подушки над колінами, ручки попереду колін і диски на штирі спереду.
+// ======================================================================
+const seatedCalf = artModule({
+  id: 'seated-calf',
+  label: 'Схема тренажера «Підйом на носки сидячи (ікри)»: носки на підніжці, подушки на колінах, диски спереду',
+  view: [-36, 22],
+  build(S) {
+    // опорна рама: поздовжня балка і три поперечні лапи (ззаду, по центру, спереду)
+    beam(S, [-36, 4, 0], [88, 4, 0], 7, 6, P.frame);
+    for (const x of [-34, 34, 84]) beam(S, [x, 3, -24], [x, 3, 24], 7, 5, P.frame);
+    // стійка сидіння і подушка сидіння
+    beam(S, [-28, 4, 0], [-28, 46, 0], 8, 8, P.frame);
+    pad(S, [-42, 50, 0], [-10, 50, 0], [0, 1, 0], 17, 4.5);
+    // підніжка під носки попереду
+    beam(S, [24, 4, -18], [24, 14, -18], 5, 5, P.frame);
+    beam(S, [24, 4, 18], [24, 14, 18], 5, 5, P.frame);
+    box(S, [26, 15, 0], [8, 0, 0], [0, 2.2, 0], [0, 0, 23], P.dark, { soft: 1.5 });
+    // шарнір важеля позаду під сидінням і довгий похилий важіль уперед-угору (позиція підйому на носки)
+    const piv = [-22, 42, 0];
+    const leverEnd = [96, 62, 0];
+    const leverDir = unit(sub(leverEnd, piv));
+    const knX = 24;
+    const knT = (knX - piv[0]) / (leverEnd[0] - piv[0]);
+    const knBase = lerp(piv, leverEnd, knT);
+    cyl(S, [piv[0], piv[1], -10], [piv[0], piv[1], 10], 4.2, P.metal);
+    beam(S, piv, leverEnd, 7, 6, P.orange);
+    // вертикальна стійка від важеля до подушок над колінами і ручок
+    const padY = knBase[1] + 22;
+    beam(S, knBase, [knX, padY, 0], 6, 6, P.frame);
+    beam(S, [knX, padY, -19], [knX, padY, 19], 5, 5, P.frame);
+    for (const s of [-1, 1]) {
+      // подушка-валик поверх стегна біля коліна
+      box(S, [knX - 2, padY + 2, 13 * s], [10, 0, 0], [0, 4, 0], [0, 0, 6.5], P.pad, { soft: 3 });
+      // вертикальна ручка перед подушкою
+      if (!S.mini) {
+        beam(S, [knX + 5, padY + 2, 13 * s], [knX + 10, padY + 6, 13 * s], 3.5, 3.5, P.frame);
+        tube(S, [knX + 10, padY + 6, 13 * s], [knX + 10, padY + 22, 13 * s], 4.2, P.dark);
+      }
+    }
+    // передній упор-обмежувач важеля
+    beam(S, [56, 4, 0], [56, 40, 0], 5, 5, P.frame);
+    // штир і чорні диски на кінці важеля попереду
+    const hCenter = add(leverEnd, mul(leverDir, -4));
+    for (const s of [-1, 1]) {
+      cyl(S, [hCenter[0], hCenter[1], 6 * s], [hCenter[0], hCenter[1], 24 * s], 2.6, P.metal);
+      plate(S, [hCenter[0], hCenter[1], 12 * s], [0, 0, 1], 20, 4);
+      plate(S, [hCenter[0], hCenter[1], 17 * s], [0, 0, 1], 20, 4);
+    }
+    // людина: сидить на сидінні, носки на підніжці, п'яти підняті вгору (підйом на носки!), руки на ручках
+    person(S, {
+      pelvis: [-22, 62, 0],
+      neck: [-14, 114, 0],
+      face: [1, -0.1, 0],
+      leg: {
+        ankle: [18, 28, 13],
+        toe: [30, 19, 13],
+        knee: [1, 0.45, 0.06],
+      },
+      arm: {
+        hand: [knX + 10, padY + 15, 13],
+        elbow: [-0.4, -0.8, 0.55],
+      },
+    });
+  },
+});
+
 export const SCHEMES = [
-  legPress, seatedLegPress, hipAdduction, legCurl, hackSquat, hipAbduction, legExtension,
+  legPress, seatedLegPress, hipAdduction, legCurl, hackSquat, hipAbduction, legExtension, seatedCalf,
 ];

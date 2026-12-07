@@ -61,8 +61,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з п\'ять�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar']);
 });
 
-test('CATALOG_VERSION — 6, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 6);
+test('CATALOG_VERSION — 7, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 7);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -392,4 +392,18 @@ test('пошук: «штанг» знаходить усі 10 пунктів «�
   assert.ok(find('  метелик ').includes('eq-03'));
   assert.equal(find('').length, all.length, 'порожній запит — усе');
   assert.deepEqual(find('ракета'), []);
+});
+
+test('«Підйом на носки сидячи (ікри)» — у «Ноги», одна вага з кроком 2,5 кг, схема seated-calf, шукається за «ікр»', () => {
+  const eq = seed()['eq-calf-seated'];
+  assert.ok(eq);
+  assert.equal(eq.group, 'legs');
+  assert.equal(eq.weightMode, 'single');
+  assert.equal(eq.step, 2.5);
+  assert.equal(weightStep(eq), 2.5);
+  assert.equal(eq.schemeId, 'seated-calf');
+  assert.deepEqual(eq.adjustments, []);
+  assert.deepEqual(eq.exercises, [{ id: 'eq-calf-seated-a', name: 'Підйом на носки сидячи' }]);
+  assert.ok(matchesSearch(eq, 'ікр'));
+  assert.ok(matchesSearch(eq, 'носк'));
 });

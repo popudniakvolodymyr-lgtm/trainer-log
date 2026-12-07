@@ -29,7 +29,8 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 5 — п'ята черга: розділ «Штанга» (P3) і «Кросовер» (P4); решта тренажерів — без змін;
 // 6 — шоста черга: уточнено в залі за фото — висота блока кросовера 23 позиції (S1), на №7 валік 6
 //     і важіль 7 (S2), точно, без ⚠; решта тренажерів — без змін.
-export const CATALOG_VERSION = 6;
+// 7 — додано тренажер для ікр «Підйом на носки сидячи (ікри)» (eq-calf-seated, диски, крок 2,5 кг).
+export const CATALOG_VERSION = 7;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -262,6 +263,7 @@ export function seedEquipment() {
     };
   });
   list.push(crossover());
+  list.push(extra('eq-calf-seated', 'Підйом на носки сидячи (ікри)', 'legs', 'single', ['Підйом на носки сидячи'], 'seated-calf', CATALOG_VERSION, [], 2.5));
   for (const [slug, name] of DUMBBELLS) {
     list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, CATALOG_VERSION));
   }
