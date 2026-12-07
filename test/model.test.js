@@ -272,7 +272,7 @@ test('GROUPS: «Штанга» одразу після «Гантелі» (P3)',
 
 test('FEELS — пʼять смайликів від «Дуже легко» до «Дуже важко», значення 1..5', () => {
   assert.deepEqual(FEELS.map((f) => [f.value, f.emoji, f.label]), [
-    [1, '😄', 'Дуже легко'], [2, '🙂', 'Легко'], [3, '😐', 'Нормально'], [4, '😣', 'Важко'], [5, '🥵', 'Дуже важко'],
+    [1, '🥱', 'Дуже легко'], [2, '🙂', 'Легко'], [3, '😐', 'Нормально'], [4, '😣', 'Важко'], [5, '😤', 'Дуже важко'],
   ]);
 });
 
@@ -340,7 +340,7 @@ test('formatSetLine: Л/П за типом вправи; хват без сма�
   assert.equal(formatSetLine(ROW, 'eq-22-a', { reps: 10, left: 22.5, right: 22.5, adj: { grip: 'orange' } }),
     '10 × Л 22,5 / П 22,5 кг · Низ');
   assert.equal(formatSetLine(CROSS, 'eq-crossover-a', { reps: 12, left: 10, right: 15, feel: 1 }),
-    '12 × Л 10 / П 15 кг · 😄');
+    '12 × Л 10 / П 15 кг · 🥱');
 });
 
 test('formatSetLine: старий підхід без вибору — як formatSet', () => {
@@ -359,7 +359,7 @@ test('formatSetLine: назви в порядку регулювань трен�
   // варіанта / регулювання на тренажері вже немає — без сміттєвих id
   const gone = { ...ROW, adjustments: [ROW.adjustments[0], { ...GRIPS, options: GRIPS.options.slice(0, 1) }] };
   assert.equal(formatSetLine(gone, 'eq-22-a', { reps: 5, left: 10, right: 10, adj: { grip: 'red', handle: 'rope' }, feel: 5 }),
-    '5 × Л 10 / П 10 кг · 🥵');
+    '5 × Л 10 / П 10 кг · 😤');
 });
 
 test('formatSet / formatSetLine: старий запис Л/П у тренажері з single показується сумою обох рук', () => {

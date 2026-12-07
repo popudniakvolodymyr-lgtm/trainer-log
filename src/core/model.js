@@ -68,11 +68,11 @@ export const WEIGHT_MODES = Object.freeze({
 
 /** «Як пройшов підхід» (Set.feel): значення 1..5 від «Дуже легко» до «Дуже важко». */
 export const FEELS = Object.freeze([
-  Object.freeze({ value: 1, emoji: '😄', label: 'Дуже легко' }),
+  Object.freeze({ value: 1, emoji: '🥱', label: 'Дуже легко' }),
   Object.freeze({ value: 2, emoji: '🙂', label: 'Легко' }),
   Object.freeze({ value: 3, emoji: '😐', label: 'Нормально' }),
   Object.freeze({ value: 4, emoji: '😣', label: 'Важко' }),
-  Object.freeze({ value: 5, emoji: '🥵', label: 'Дуже важко' }),
+  Object.freeze({ value: 5, emoji: '😤', label: 'Дуже важко' }),
 ]);
 
 /** Смайлик за значенням feel або null. */
