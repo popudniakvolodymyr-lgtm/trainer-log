@@ -7,6 +7,8 @@
 //   n — номер підходу в дні (з 1). Порожні серії не повертаються.
 //   legs: 'weight' (дві ноги), 'leg-left' / 'leg-right' (одна нога), 'left' / 'right' (старі Л/П).
 
+import { isLegacyHandsSet, legacyHandsTotal } from './model.js';
+
 export const COLORS = Object.freeze({
   primary: '#2f80ed', secondary: '#f2994a', tertiary: '#27ae60', legacyLeft: '#9b51e0', legacyRight: '#eb5757',
 });
@@ -43,8 +45,14 @@ export function chartSeries(weightMode, sessions) {
 
   switch (weightMode) {
     case 'single': {
-      const pts = sets.filter((x) => isNum(x.set.weight))
-        .map((x) => ({ t: x.t, y: x.set.weight, label: repsLabel(x.set), n: x.n }));
+      const pts = sets
+        .map((x) => {
+          const y = isNum(x.set.weight)
+            ? x.set.weight
+            : (isLegacyHandsSet(x.set) ? legacyHandsTotal(x.set) : null);
+          return y !== null ? { t: x.t, y, label: repsLabel(x.set), n: x.n } : null;
+        })
+        .filter(Boolean);
       return { series: nonEmpty([makeSeries('weight', 'Вага, кг', 'кг', COLORS.primary, pts)]), yUnit: 'кг' };
     }
     case 'perHand': {

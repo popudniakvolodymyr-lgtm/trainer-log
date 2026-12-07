@@ -12,6 +12,7 @@ export const HANDLES = Object.freeze([
   Object.freeze({ id: 'd-handle', label: 'Одинарна D-ручка' }),
   Object.freeze({ id: 'short-bar', label: 'Коротка пряма' }),
   Object.freeze({ id: 'long-bar', label: 'Довга пряма' }),
+  Object.freeze({ id: 'mag-narrow', label: 'MAG вузька' }),
 ]);
 
 /** Готове регулювання «Ручка» (вибір з HANDLES). */
@@ -30,7 +31,9 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 6 — шоста черга: уточнено в залі за фото — висота блока кросовера 23 позиції (S1), на №7 валік 6
 //     і важіль 7 (S2), точно, без ⚠; решта тренажерів — без змін.
 // 7 — додано тренажер для ікр «Підйом на носки сидячи (ікри)» (eq-calf-seated, диски, крок 2,5 кг).
-export const CATALOG_VERSION = 7;
+// 8 — №2 «Жим у тренажері» переведено на загальну вагу в сумі за обидві руки (single, крок 2,5 кг);
+//     у набір ручок додано вузьку MAG-ручку (mag-narrow).
+export const CATALOG_VERSION = 8;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -82,7 +85,7 @@ const threeGrips = () => ({
 // №11 злито в «Метелик» (№3), №16 — у «Прес» (№15).
 const SITE = [
   [1, 'Жим у блоці', 'chest', 'single', { schemeId: 'cable-chest-press', hidden: true }],
-  [2, 'Жим у тренажері', 'chest', 'perHand', { schemeId: 'plate-chest-press', adjustments: () => [seat()] }],
+  [2, 'Жим у тренажері', 'chest', 'single', { schemeId: 'plate-chest-press', step: 2.5, adjustments: () => [seat()] }],
   [3, 'Зведення рук у тренажері', 'chest', 'single', {
     name: 'Метелик',
     schemeId: 'butterfly',
@@ -256,6 +259,7 @@ export function seedEquipment() {
       exercises: sp.exercises ? sp.exercises.map((x) => ({ ...x })) : [{ id: `${id}-a`, name: siteName }],
       adjustments: sp.adjustments ? sp.adjustments() : [],
       schemeId: sp.schemeId || null,
+      ...(sp.step ? { step: sp.step } : {}),
       ...(sp.hidden ? { hidden: true } : {}),
       ...(sp.rare ? { rare: true } : {}),
       catalogVersion: CATALOG_VERSION,
@@ -405,10 +409,14 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV3 = byIdMap(seedV3());
   const seedsV4 = byIdMap(seedV4());
   const seedsV5 = byIdMap(seedV5());
+  const seedsV6 = byIdMap(seedV6());
+  const seedsV7 = byIdMap(seedV7());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 5) return seedsV5;
+    if (v >= 7) return seedsV7;
+    if (v === 6) return seedsV6;
+    if (v === 5) return seedsV5;
     if (v === 4) return seedsV4;
     if (v === 3) return seedsV3;
     return v === 2 ? seedsV2 : seedsV1;
@@ -470,6 +478,29 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
     changed.push({ ...c, ...(untouched ? { retired: true } : {}), catalogVersion: CATALOG_VERSION });
   }
   return changed;
+}
+
+// --- каталоги версій 6 і 7: база для оновлення 6/7 → 8 ---------------------------------
+// Не міняти: точні копії того, що засівали версії 6 (уточнені позиції №7 і кросовера) та 7 (+ ікри).
+function seedV6() {
+  return seedV5().map((e) => {
+    if (e.id === 'eq-07') {
+      return { ...e, adjustments: [exact('lever', 'Важіль', 7), exact('roller', 'Валік', 6)], catalogVersion: 6 };
+    }
+    if (e.id === 'eq-crossover') {
+      return { ...e, adjustments: [exact('height', 'Висота блока', 23), V3_HANDLE()], catalogVersion: 6 };
+    }
+    return { ...e, catalogVersion: 6 };
+  });
+}
+
+function seedV7() {
+  const list = seedV6().map((e) => ({ ...e, catalogVersion: 7 }));
+  const calf = extra('eq-calf-seated', 'Підйом на носки сидячи (ікри)', 'legs', 'single',
+    ['Підйом на носки сидячи'], 'seated-calf', 7, [], 2.5);
+  const idx = list.findIndex((e) => e.id === 'eq-crossover');
+  list.splice(idx + 1, 0, calf);
+  return list;
 }
 
 // --- каталог версії 5: база для оновлення 5 → 6 ----------------------------------------
@@ -789,7 +820,7 @@ function seedV1() {
     const id = `eq-${pad2(no)}`;
     const sp = SPECIAL_V1[no] || {};
     const adjustments = sp.adjustments ? sp.adjustments() : [];
-    if (WITH_HANDLE_V1.has(no)) adjustments.push(handleAdjustment());
+    if (WITH_HANDLE_V1.has(no)) adjustments.push(V3_HANDLE());
     return {
       id,
       name: sp.name || siteName,

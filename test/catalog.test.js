@@ -32,7 +32,7 @@ const SITE = {
   25: ['Тяга вертикального блоку', 'back'],
   26: ['Тяга горизонтального блоку', 'back'],
 };
-const DISCS = [2, 4, 8, 14, 21, 22];
+const DISCS = [14, 21, 22];
 const DUMBBELLS = [
   'Біцепс стоячи', 'Біцепс сидячи на лаві', 'Молотки', 'Махи в сторони', 'Підйом перед собою',
   'Жим гантелей лежачи', 'Розведення гантелей лежачи', 'Жим гантелей сидячи', 'Тяга гантелі в нахилі',
@@ -43,26 +43,27 @@ const byId = (list) => Object.fromEntries(list.map((e) => [e.id, e]));
 const seed = () => byId(seedEquipment());
 const adjOf = (no) => byId(seed()[eqId(no)].adjustments);
 
-test('HANDLES — 5 ручок у заданому порядку', () => {
+test('HANDLES — 6 ручок у заданому порядку', () => {
   assert.deepEqual(HANDLES.map((h) => [h.id, h.label]), [
     ['v-bar', 'V-подібна'],
     ['rope', 'Канат'],
     ['d-handle', 'Одинарна D-ручка'],
     ['short-bar', 'Коротка пряма'],
     ['long-bar', 'Довга пряма'],
+    ['mag-narrow', 'MAG вузька'],
   ]);
 });
 
-test('HANDLE_ADJUSTMENT — регулювання «Ручка» з п\'ятьма варіантами', () => {
+test('HANDLE_ADJUSTMENT — регулювання «Ручка» з шістьма варіантами', () => {
   assert.equal(HANDLE_ADJUSTMENT.id, 'handle');
   assert.equal(HANDLE_ADJUSTMENT.kind, 'options');
   assert.equal(HANDLE_ADJUSTMENT.label, 'Ручка');
   assert.deepEqual(HANDLE_ADJUSTMENT.options.map((o) => o.id),
-    ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar']);
+    ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar', 'mag-narrow']);
 });
 
-test('CATALOG_VERSION — 7, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 7);
+test('CATALOG_VERSION — 8, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 8);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -106,12 +107,14 @@ test('id детерміновані й унікальні; виклики нез
   }
 });
 
-test('тип ваги: диски — №2, 14, 21, 22 (руки), №4, 8 — дві ноги / одна нога (W2); решта — блок', () => {
+test('тип ваги: диски — №14, 21, 22 (руки), №2 — загальна вага в сумі з кроком 2,5 кг, №4, 8 — дві ноги / одна нога (W2); решта — блок', () => {
   const m = seed();
   for (const no of Object.keys(SITE).map(Number)) {
     const want = [4, 8].includes(no) ? 'legs' : DISCS.includes(no) ? 'perHand' : 'single';
     assert.equal(m[eqId(no)].weightMode, want, `№${no}`);
   }
+  assert.equal(m['eq-02'].step, 2.5);
+  assert.equal(weightStep(m['eq-02']), 2.5);
 });
 
 test('сховано №1, 13, 23, 5; рідкісні №19, 17, 20; решта — видимі', () => {

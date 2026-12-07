@@ -1,7 +1,7 @@
 // Форми журналу: запис/правка підходу (нижня панель) і вибір значення регулювання.
 
 import { h, sheet, toast, confirmDialog } from './dom.js';
-import { validateSet, formatNumber, formatDate, isLegacyHandsSet, today, FEELS, feelOf } from '../core/model.js';
+import { validateSet, formatNumber, formatDate, isLegacyHandsSet, legacyHandsTotal, today, FEELS, feelOf } from '../core/model.js';
 import { validLogDate } from './log-data.js';
 import { APPROX_TEXT } from '../schemes/index.js';
 
@@ -92,10 +92,12 @@ export function openSetForm({
   const legacyEdit = weightMode === 'legs' && !isNew && isLegacyHandsSet(given);
   const mode = legacyEdit ? 'perHand' : weightMode;
   const prepare = (g) => {
-    if (mode === 'legs' && isLegacyHandsSet(g)) {
-      // Новий підхід після старого «Л/П»: загальна вага на платформі — сума сторін.
-      const sum = (Number(g.left) || 0) + (Number(g.right) || 0);
-      return { reps: g.reps, weight: sum || null, leg: null };
+    if ((mode === 'legs' || mode === 'single') && isLegacyHandsSet(g)) {
+      // Новий підхід (або правка в single) після старого «Л/П»: загальна вага — сума сторін.
+      const sum = legacyHandsTotal(g);
+      return mode === 'legs'
+        ? { reps: g.reps, weight: sum || null, leg: null }
+        : { reps: g.reps, weight: sum };
     }
     return g;
   };

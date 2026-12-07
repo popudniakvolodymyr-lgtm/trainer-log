@@ -102,11 +102,11 @@ test('тяга нижнього блоку: мітка ручки зі знач�
   assert.match(p, /data-pick="rope"[^>]*class="[^"]*is-on/);
 });
 
-test('5 малюнків ручок: різні, кожен SVG; №6 немає', () => {
-  assert.equal(HANDLES.length, 5);
+test('6 малюнків ручок: різні, кожен SVG; манжети немає', () => {
+  assert.equal(HANDLES.length, 6);
   const icons = HANDLES.map((x) => handleIcon(x.id));
   for (const s of icons) assert.match(s, /^<svg[\s>][\s\S]*<\/svg>$/);
-  assert.equal(new Set(icons).size, 5);
+  assert.equal(new Set(icons).size, 6);
   assert.equal(handleIcon('cuff'), '');
 });
 
@@ -160,7 +160,7 @@ test('редагування тренажера: назва, вправи, ре�
   assert.deepEqual(opt.adjustments.at(-1).options.map((o) => o.label), ['Пряма', 'Нахил']);
   const handle = addAdjustment(eq, { kind: 'handle' });
   assert.equal(handle.adjustments.at(-1).id, 'handle');
-  assert.equal(handle.adjustments.at(-1).options.length, 5);
+  assert.equal(handle.adjustments.at(-1).options.length, 6);
   assert.throws(() => addAdjustment(handle, { kind: 'handle' }), /вже є/);
   assert.equal(renameAdjustment(pos, valik.id, 'Валик ніг').adjustments.at(-1).label, 'Валик ніг');
   assert.equal(removeAdjustment(pos, valik.id).adjustments.at(-1).deleted, true);

@@ -145,9 +145,14 @@ function legSide(raw) {
   return [null, 'Виберіть ліву або праву ногу'];
 }
 
-/** Підхід записано до перемикача «Дві ноги / Одна нога» (як «ліва/права рука»). */
+/** Підхід записано до перемикача «Дві ноги / Одна нога» або переходу на загальну вагу (як «ліва/права рука»). */
 export function isLegacyHandsSet(set) {
   return !!set && set.weight === undefined && (set.left !== undefined || set.right !== undefined);
+}
+
+/** Сума ваги лівої й правої сторони для старого запису «Л/П» у тренажері, що перейшов на загальну вагу. */
+export function legacyHandsTotal(set) {
+  return Math.round(((Number(set.left) || 0) + (Number(set.right) || 0)) * 1000) / 1000;
 }
 
 const FIELDS = {
@@ -281,6 +286,7 @@ export function formatSet(weightMode, set) {
   const f = formatNumber;
   switch (weightMode) {
     case 'single':
+      if (isLegacyHandsSet(set)) return `${set.reps} × ${f(legacyHandsTotal(set))} кг`;
       return `${set.reps} × ${f(set.weight)} кг`;
     case 'perHand':
       return `${set.reps} × Л ${f(set.left)} / П ${f(set.right)} кг`;

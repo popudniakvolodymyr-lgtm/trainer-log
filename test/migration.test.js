@@ -515,7 +515,7 @@ test('v5 → v6: незмінене тренером — точно як нов�
   const { changed, byId } = apply(V5());
   assert.ok(CATALOG_VERSION >= 6);
   assert.deepEqual(byId['eq-crossover'].adjustments[0], HEIGHT6);
-  assert.deepEqual(byId['eq-crossover'].adjustments[1], HANDLE_V1, 'ручка кросовера — без змін');
+  assert.deepEqual(byId['eq-crossover'].adjustments[1], SEED['eq-crossover'].adjustments[1], 'ручка кросовера — з актуального каталогу');
   assert.deepEqual(byId['eq-07'].adjustments, LEG_CURL6);
   for (const id of Object.keys(SEED)) assert.deepEqual(byId[id], SEED[id], id);
   assert.equal(changed.length, Object.keys(SEED).length, 'усі тренажери каталогу позначено новою версією');
@@ -650,7 +650,35 @@ test('v6 → v7: на встановлених телефонах додаєть
     .filter((e) => e.id !== 'eq-calf-seated')
     .map((e) => ({ ...e, catalogVersion: 6 }));
   const { byId } = apply(v6);
-  assert.equal(CATALOG_VERSION, 7);
+  assert.ok(CATALOG_VERSION >= 7);
   assert.deepEqual(byId['eq-calf-seated'], SEED['eq-calf-seated']);
+  assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
+});
+
+test('v7 → v8: №2 «Жим у тренажері» стає single (крок 2,5 кг), а в ручках додається MAG вузька', () => {
+  const v7 = seedEquipment().map((e) => {
+    const copy = JSON.parse(JSON.stringify(e));
+    copy.catalogVersion = 7;
+    if (copy.id === 'eq-02') {
+      copy.weightMode = 'perHand';
+      delete copy.step;
+    }
+    const h = (copy.adjustments || []).find((a) => a.id === 'handle');
+    if (h) h.options = h.options.filter((o) => o.id !== 'mag-narrow');
+    return copy;
+  });
+  // тренер перейменував V-подібну на №25 — його назва лишається, а нова MAG-ручка додається
+  const eq25 = v7.find((e) => e.id === 'eq-25');
+  eq25.adjustments.find((a) => a.id === 'handle').options[0].label = 'Моя V-ручка';
+
+  const { byId } = apply(v7);
+  assert.equal(CATALOG_VERSION, 8);
+  assert.equal(byId['eq-02'].weightMode, 'single');
+  assert.equal(byId['eq-02'].step, 2.5);
+  for (const id of ['eq-25', 'eq-26', 'eq-crossover']) {
+    const opts = byId[id].adjustments.find((a) => a.id === 'handle').options;
+    assert.ok(opts.some((o) => o.id === 'mag-narrow' && o.label === 'MAG вузька'), id);
+  }
+  assert.equal(byId['eq-25'].adjustments.find((a) => a.id === 'handle').options[0].label, 'Моя V-ручка');
   assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
 });

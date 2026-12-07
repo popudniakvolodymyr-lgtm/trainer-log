@@ -361,3 +361,10 @@ test('formatSetLine: назви в порядку регулювань трен�
   assert.equal(formatSetLine(gone, 'eq-22-a', { reps: 5, left: 10, right: 10, adj: { grip: 'red', handle: 'rope' }, feel: 5 }),
     '5 × Л 10 / П 10 кг · 🥵');
 });
+
+test('formatSet / formatSetLine: старий запис Л/П у тренажері з single показується сумою обох рук', () => {
+  const chestPress = { id: 'eq-02', name: 'Жим у тренажері', weightMode: 'single', step: 2.5, exercises: [{ id: 'eq-02-a', name: 'Жим у тренажері' }], adjustments: [] };
+  assert.equal(formatSet('single', { reps: 10, left: 20, right: 20 }), '10 × 40 кг');
+  assert.equal(formatSet('single', { reps: 5, left: 22.5, right: 25 }), '5 × 47,5 кг');
+  assert.equal(formatSetLine(chestPress, 'eq-02-a', { reps: 5, left: 40, right: 40, feel: 3 }), '5 × 80 кг · 😐');
+});

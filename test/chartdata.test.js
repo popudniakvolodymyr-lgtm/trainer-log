@@ -95,6 +95,16 @@ test('кардіо: тривалість і дистанція — дві сер
   assert.deepEqual(km.points.map((p) => p.t), [day(2026, 10, 17)]);
 });
 
+test('одна вага: старі записи Л/П (до переходу на суму) сумуються й лишаються на графіку', () => {
+  const res = chartSeries('single', [
+    session('2026-12-07', [{ reps: 10, left: 20, right: 20 }, { reps: 5, left: 50, right: 50 }]),
+    session('2026-12-10', [{ reps: 8, weight: 90 }]),
+  ]);
+  assert.equal(res.series.length, 1);
+  assert.deepEqual(res.series[0].points.map((p) => p.y), [40, 100, 90]);
+  assert.deepEqual(res.series[0].points.map((p) => p.label), ['×10', '×5', '×8']);
+});
+
 test('порожньо: немає сесій або всі видалені → жодної серії', () => {
   assert.deepEqual(chartSeries('single', []).series, []);
   const del = session('2026-10-17', [{ reps: 10, weight: 40 }], { deleted: true });
