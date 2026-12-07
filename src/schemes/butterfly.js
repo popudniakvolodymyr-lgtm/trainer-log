@@ -60,6 +60,7 @@ export const PICKERS = {
 };
 
 const MINI_SVG = imageMiniArt('images/schemes/butterfly-a.webp');
+const MINI_BACK_SVG = imageMiniArt('images/schemes/butterfly-b.webp');
 
 const FRONT_SVG = imageArt(
   'images/schemes/butterfly-a.webp',
@@ -76,7 +77,7 @@ const POS = Object.freeze({
 });
 
 export function art({ exerciseId = null, mini = false } = {}) {
-  if (mini) return MINI_SVG;
+  if (mini) return exerciseId === 'eq-03-b' ? MINI_BACK_SVG : MINI_SVG;
   return exerciseId === 'eq-03-b' ? BACK_SVG : FRONT_SVG;
 }
 

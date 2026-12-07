@@ -4,6 +4,7 @@
 
 import { h } from './dom.js';
 import { formatSetLine } from '../core/model.js';
+import { equipmentIcon } from '../schemes/index.js';
 
 const hasSets = (s) => s && !s.deleted && Array.isArray(s.sets) && s.sets.length > 0;
 const byUpdated = (a, b) => (a.updatedAt || 0) - (b.updatedAt || 0);
@@ -57,10 +58,16 @@ const entryHref = (clientId, e, date = null) => {
 export function dayList({ clientId, sessions, equipment, emptyText, onLeave = null, date = null }) {
   const entries = dayEntries(sessions, equipment);
   if (!entries.length) return h('p', { class: 'muted day-empty' }, emptyText);
-  return h('ol', { class: 'day-list' }, entries.map((e) => h('li', null,
-    h('a', { class: 'day-row card', href: entryHref(clientId, e, date), onclick: onLeave },
-      h('span', { class: 'day-title' }, e.title),
-      h('span', { class: 'day-sets' }, e.sets.map((t) => h('span', { class: 'day-set' }, t)))))));
+  const byId = new Map((equipment || []).map((e) => [e.id, e]));
+  return h('ol', { class: 'day-list' }, entries.map((e) => {
+    const eq = byId.get(e.equipmentId) || null;
+    return h('li', null,
+      h('a', { class: 'day-row card', href: entryHref(clientId, e, date), onclick: onLeave },
+        h('span', { class: 'day-head' },
+          h('span', { class: 'day-ico', 'aria-hidden': 'true', html: equipmentIcon(eq, undefined, e.exerciseId) }),
+          h('span', { class: 'day-title' }, e.title)),
+        h('span', { class: 'day-sets' }, e.sets.map((t) => h('span', { class: 'day-set' }, t)))));
+  }));
 }
 
 /** Вкладка «Сьогодні». */

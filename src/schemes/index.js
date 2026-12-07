@@ -199,13 +199,13 @@ const ICON_MACHINE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40
  * група «Штанга» — значок штанги (data-icon="barbell", і для своєї вправи тренера в цій групі);
  * модуль з art — силует art({mini:true}) першої вправи; інакше (без схеми, старий модуль) — нейтральний значок.
  */
-export function equipmentIcon(equipment, sc = schemeFor(equipment)) {
+export function equipmentIcon(equipment, sc = schemeFor(equipment), exerciseId = null) {
   if (equipment && equipment.group === 'dumbbells') return ICON_DUMBBELL;
   if (equipment && equipment.group === 'barbell') return BARBELL_ICON;
   if (isArt(sc)) {
     try {
       const ex = activeExercises(equipment)[0];
-      const svg = String(sc.art({ exerciseId: ex ? ex.id : null, mini: true }) || '');
+      const svg = String(sc.art({ exerciseId: exerciseId || (ex ? ex.id : null), mini: true }) || '');
       if (/^\s*<svg[\s>]/.test(svg)) return svg;
     } catch (err) {
       console.error(err);

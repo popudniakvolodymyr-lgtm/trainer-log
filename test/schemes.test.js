@@ -352,6 +352,9 @@ test('значок у меню: силует art({mini:true}), гантеля д
   assert.equal(equipmentIcon(byId['eq-03'], SCHEMES['db-curl']), neutral, 'старий модуль без art — нейтральний значок');
   // зламаний art не валить меню
   assert.equal(equipmentIcon(testEq, { id: 'x', art: () => { throw new Error('x'); } }), neutral);
+  // для списку «Сьогодні» / «Календар» можна передати конкретну вправу тренажера
+  assert.ok(equipmentIcon(byId['eq-03'], undefined, 'eq-03-b').includes('butterfly-b.webp'));
+  assert.ok(equipmentIcon(byId['eq-cardio'], undefined, 'eq-cardio-b').includes('cardio-bike.webp'));
 });
 
 // P3 (G46): у меню «Штанга» — значок штанги, як гантеля в «Гантелях»; і для своєї вправи тренера в цій групі.
