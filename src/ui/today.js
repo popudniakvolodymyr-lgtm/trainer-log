@@ -75,9 +75,17 @@ function enableDrag(list, li, grip, move, state) {
     const min = rects[0].top - own.top;
     const max = rects[rects.length - 1].bottom - own.bottom;
     const dy = Math.max(min, Math.min(max, drag.clientY + window.scrollY - drag.startY));
-    const center = own.top + own.height / 2 + dy;
-    let to = 0;
-    rects.forEach((r, i) => { if (i !== from && r.top + r.height / 2 < center) to++; });
+    // Сусіда витісняє край картки, що йде попереду: вниз — нижній край пройшов середину сусіда,
+    // вгору — верхній. (За серединою самої картки на перше й останнє місце було не дотягнути:
+    // край списку зупиняв картку раніше, ніж її середина проходила середину крайнього сусіда.)
+    const top = own.top + dy;
+    const bottom = own.bottom + dy;
+    let to = from;
+    rects.forEach((r, i) => {
+      const mid = r.top + r.height / 2;
+      if (i > from && bottom > mid) to = Math.max(to, i);
+      if (i < from && top < mid) to = Math.min(to, i);
+    });
     drag.to = to;
     const shift = own.height + gap;
     items.forEach((el, i) => {
