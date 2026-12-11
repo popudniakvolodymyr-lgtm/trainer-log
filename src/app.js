@@ -214,7 +214,12 @@ async function render() {
 
 async function main() {
   try {
-    store = await openStore();
+    store = await openStore({
+      // Оновлення бази чекає на стару вкладку: показуємо, що зробити; далі програма відкриється сама.
+      onBlocked: () => mount(view(), h('div', { class: 'screen' },
+        h('h1', null, 'Закрийте стару вкладку'),
+        h('p', null, 'Програму відкрито ще в одній вкладці або вікні зі старою версією. Закрийте її — і ця відкриється сама. Ваші дані на місці.'))),
+    });
   } catch (err) {
     console.error(err);
     mount(view(), h('div', { class: 'screen' },

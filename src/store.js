@@ -41,7 +41,11 @@ function checkKind(kind) {
   if (!KINDS.includes(kind)) throw new Error(`Невідомий вид даних: ${kind}`);
 }
 
-function openDb(idb, name) {
+/**
+ * onBlocked — базу треба оновити, а її тримає інша вкладка зі старою версією програми (вона не вміє
+ * відпустити сама). З onBlocked відкриття не падає, а чекає: щойно ту вкладку закриють, оновлення піде далі.
+ */
+function openDb(idb, name, onBlocked = null) {
   return new Promise((resolve, reject) => {
     const r = idb.open(name, DB_VERSION);
     r.onupgradeneeded = () => {
@@ -60,7 +64,10 @@ function openDb(idb, name) {
       resolve(r.result);
     };
     r.onerror = () => reject(r.error);
-    r.onblocked = () => reject(new Error('Базу даних відкрито в іншій вкладці — закрийте її'));
+    r.onblocked = () => {
+      if (typeof onBlocked === 'function') onBlocked();
+      else reject(new Error('Базу даних відкрито в іншій вкладці — закрийте її'));
+    };
   });
 }
 
@@ -78,15 +85,16 @@ export async function requestPersist() {
 
 /**
  * Відкриває сховище; при першому відкритті засіває каталог тренажерів.
- * Опції — для перевірок: { indexedDB, name, persist }.
+ * Опції — для перевірок: { indexedDB, name, persist }; onBlocked — див. openDb.
  */
 export async function openStore({
   indexedDB: idb = globalThis.indexedDB,
   name = 'trainer-log',
   persist = true,
+  onBlocked = null,
 } = {}) {
   if (!idb) throw new Error('Браузер не підтримує збереження даних (IndexedDB)');
-  const db = await openDb(idb, name);
+  const db = await openDb(idb, name, onBlocked);
 
   async function getMeta() {
     const tx = db.transaction(META, 'readonly');
