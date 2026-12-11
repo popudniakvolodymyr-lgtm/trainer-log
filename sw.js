@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 26;
+const CACHE_VERSION = 27;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [

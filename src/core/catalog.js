@@ -33,7 +33,8 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 7 — додано тренажер для ікр «Підйом на носки сидячи (ікри)» (eq-calf-seated, диски, крок 2,5 кг).
 // 8 — №2 «Жим у тренажері» переведено на загальну вагу в сумі за обидві руки (single, крок 2,5 кг);
 //     у набір ручок додано вузьку MAG-ручку (mag-narrow).
-export const CATALOG_VERSION = 8;
+// 9 — у «Штангу» додано «Тяга штанги до підборіддя» (eq-bb-upright-row); решта — без змін.
+export const CATALOG_VERSION = 9;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -207,6 +208,7 @@ const BARBELL = [
   ['romanian', 'Румунська тяга'],
   ['squat', 'Присідання зі штангою'],
   ['row', 'Тяга штанги в нахилі'],
+  ['upright-row', 'Тяга штанги до підборіддя'],
   ['ohp', 'Жим штанги стоячи'],
   ['curl', 'Біцепс зі штангою'],
   ['skull', 'Французький жим лежачи'],
@@ -411,10 +413,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV5 = byIdMap(seedV5());
   const seedsV6 = byIdMap(seedV6());
   const seedsV7 = byIdMap(seedV7());
+  const seedsV8 = byIdMap(seedV8());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 7) return seedsV7;
+    if (v >= 8) return seedsV8;
+    if (v === 7) return seedsV7;
     if (v === 6) return seedsV6;
     if (v === 5) return seedsV5;
     if (v === 4) return seedsV4;
@@ -501,6 +505,23 @@ function seedV7() {
   const idx = list.findIndex((e) => e.id === 'eq-crossover');
   list.splice(idx + 1, 0, calf);
   return list;
+}
+
+// --- каталог версії 8: база для оновлення 8 → 9 ----------------------------------------
+// Не міняти: те, що засівала версія 8, — версія 7 + №2 на загальній вазі (single, крок 2,5 кг)
+// і вузька MAG-ручка в кожному наборі ручок. Наступна версія каталогу — зафіксуй тут копію версії 9.
+function seedV8() {
+  return seedV7().map((e) => {
+    const out = { ...e, catalogVersion: 8 };
+    if (e.id === 'eq-02') {
+      out.weightMode = 'single';
+      out.step = 2.5;
+    }
+    out.adjustments = (e.adjustments || []).map((a) => (a.id === 'handle'
+      ? { ...a, options: [...a.options.map((o) => ({ ...o })), { id: 'mag-narrow', label: 'MAG вузька' }] }
+      : a));
+    return out;
+  });
 }
 
 // --- каталог версії 5: база для оновлення 5 → 6 ----------------------------------------

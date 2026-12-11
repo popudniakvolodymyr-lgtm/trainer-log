@@ -14,6 +14,7 @@ const SLUGS = {
   romanian: 'Румунська тяга',
   squat: 'Присідання зі штангою',
   row: 'Тяга штанги в нахилі',
+  'upright-row': 'Тяга штанги до підборіддя',
   ohp: 'Жим штанги стоячи',
   curl: 'Біцепс зі штангою',
   skull: 'Французький жим лежачи',
@@ -79,7 +80,7 @@ function checkArt(svg, schemeId, mini, what) {
   return vb;
 }
 
-test('збірка barbell.js: 10 модулів bb-* нового контракту, реєстр віддає їх за schemeId', () => {
+test('збірка barbell.js: 11 модулів bb-* нового контракту, реєстр віддає їх за schemeId', () => {
   assert.deepEqual(BARBELL.map((m) => m.id).sort(), Object.keys(SLUGS).map((s) => `bb-${s}`).sort());
   for (const slug of Object.keys(SLUGS)) {
     const m = mod(slug);
@@ -99,7 +100,7 @@ test('кожна схема штанги: ракурс ¾, людина зі ш�
     assert.ok(svg.includes('class="sc-barbell"'), `${slug}: штанга`);
     arts.add(svg);
   }
-  assert.equal(arts.size, 10, 'десять різних малюнків');
+  assert.equal(arts.size, 11, 'одинадцять різних малюнків');
 });
 
 test('значок: art({mini:true}) — штанга без людини для всіх bb-*; у меню «Штанга» — той самий значок', () => {

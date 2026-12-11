@@ -672,7 +672,7 @@ test('v7 → v8: №2 «Жим у тренажері» стає single (крок
   eq25.adjustments.find((a) => a.id === 'handle').options[0].label = 'Моя V-ручка';
 
   const { byId } = apply(v7);
-  assert.equal(CATALOG_VERSION, 8);
+  assert.ok(CATALOG_VERSION >= 8);
   assert.equal(byId['eq-02'].weightMode, 'single');
   assert.equal(byId['eq-02'].step, 2.5);
   for (const id of ['eq-25', 'eq-26', 'eq-crossover']) {
@@ -681,4 +681,52 @@ test('v7 → v8: №2 «Жим у тренажері» стає single (крок
   }
   assert.equal(byId['eq-25'].adjustments.find((a) => a.id === 'handle').options[0].label, 'Моя V-ручка');
   assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
+});
+
+// Телефон з версією 8: поточний каталог без нової вправи. База оновлення — зафіксована копія версії 8.
+const V8 = () => JSON.parse(JSON.stringify(seedEquipment()))
+  .filter((e) => e.id !== 'eq-bb-upright-row')
+  .map((e) => ({ ...e, catalogVersion: 8 }));
+
+test('v8 → v9: на встановлених телефонах додається «Тяга штанги до підборіддя»; незмінене — точно як новий каталог', () => {
+  const { changed, byId } = apply(V8());
+  assert.equal(CATALOG_VERSION, 9);
+  assert.deepEqual(byId['eq-bb-upright-row'], SEED['eq-bb-upright-row']);
+  assert.deepEqual(byId['eq-bb-upright-row'].exercises, [{ id: 'eq-bb-upright-row-a', name: 'Тяга штанги до підборіддя' }]);
+  for (const s of seedEquipment()) assert.deepEqual(byId[s.id], s, s.id);
+  assert.equal(changed.length, seedEquipment().length, 'усі записи отримали версію 9');
+  assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), [], 'повторно — нічого');
+});
+
+test('v8 → v9: правки тренера на версії 8 лишаються — прибрана MAG-ручка не повертається, назви й сховане на місці', () => {
+  const v8 = V8();
+  const eq25 = v8.find((e) => e.id === 'eq-25');
+  const handle = eq25.adjustments.find((a) => a.id === 'handle');
+  handle.options = handle.options.filter((o) => o.id !== 'mag-narrow');
+  handle.options[0].label = 'Моя V-ручка';
+  const row = v8.find((e) => e.id === 'eq-bb-row');
+  row.name = 'Тяга в нахилі (моя)';
+  row.hidden = true;
+  row.updatedAt = 500;
+  const eq02 = v8.find((e) => e.id === 'eq-02');
+
+  const { byId } = apply(v8);
+  const opts = byId['eq-25'].adjustments.find((a) => a.id === 'handle').options;
+  assert.ok(!opts.some((o) => o.id === 'mag-narrow'), 'тренер прибрав MAG-ручку — не повертаємо');
+  assert.equal(opts[0].label, 'Моя V-ручка');
+  assert.equal(byId['eq-bb-row'].name, 'Тяга в нахилі (моя)');
+  assert.equal(byId['eq-bb-row'].hidden, true);
+  assert.equal(byId['eq-bb-row'].updatedAt, 500);
+  assert.equal(byId['eq-02'].weightMode, eq02.weightMode);
+  assert.equal(byId['eq-02'].step, 2.5);
+  assert.ok(byId['eq-bb-upright-row'], 'нова вправа додана й на телефон з правками тренера');
+});
+
+test('v8 → v9: записи клієнтів на вправах зі штангою нікуди не діваються', () => {
+  const sessions = [{ id: 's1', clientId: 'c1', equipmentId: 'eq-bb-row', exerciseId: 'eq-bb-row-a', date: '2026-12-01', sets: [{ reps: 8, weight: 60 }], updatedAt: 10 }];
+  const v8 = V8();
+  const merged = new Map(v8.map((e) => [e.id, e]));
+  for (const e of upgradeEquipment(v8, { sessions, settings: [] })) merged.set(e.id, e);
+  assert.deepEqual(merged.get('eq-bb-row').exercises, [{ id: 'eq-bb-row-a', name: 'Тяга штанги в нахилі' }]);
+  assert.ok(!merged.get('eq-bb-row').retired && !merged.get('eq-bb-row').deleted);
 });

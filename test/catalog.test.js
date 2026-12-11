@@ -62,8 +62,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з шість�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar', 'mag-narrow']);
 });
 
-test('CATALOG_VERSION — 8, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 8);
+test('CATALOG_VERSION — 9, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 9);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -312,15 +312,15 @@ test('прибраний з каталогу: окрема позначка, «�
 
 // --- п'ята черга: «Штанга» і «Кросовер» (spec «Правки, п'ята черга» P3, P4; id — interfaces.md) ----
 
-// [slug, назва] — порядок і назви з spec P3.
+// [slug, назва] — порядок і назви з spec P3; «Тяга штанги до підборіддя» додана автором пізніше (версія 9).
 const BARBELL = [
   ['bench', 'Жим штанги лежачи'], ['incline', 'Жим штанги на похилій лаві'], ['deadlift', 'Станова тяга'],
   ['romanian', 'Румунська тяга'], ['squat', 'Присідання зі штангою'], ['row', 'Тяга штанги в нахилі'],
-  ['ohp', 'Жим штанги стоячи'], ['curl', 'Біцепс зі штангою'], ['skull', 'Французький жим лежачи'],
+  ['upright-row', 'Тяга штанги до підборіддя'], ['ohp', 'Жим штанги стоячи'], ['curl', 'Біцепс зі штангою'], ['skull', 'Французький жим лежачи'],
   ['hip-thrust', 'Ягідний міст зі штангою'],
 ];
 
-test('«Штанга» — 10 окремих пунктів, одна вага з кроком 2,5 кг, id і схеми за interfaces', () => {
+test('«Штанга» — 11 окремих пунктів, одна вага з кроком 2,5 кг, id і схеми за interfaces', () => {
   const bb = seedEquipment().filter((e) => e.group === 'barbell');
   assert.deepEqual(bb.map((e) => [e.id, e.name, e.schemeId]),
     BARBELL.map(([slug, name]) => [`eq-bb-${slug}`, name, `bb-${slug}`]));
@@ -383,7 +383,7 @@ test('меню: «Штанга» одразу після «Гантелі», у 
   assert.ok(r.filter((e) => e.group === 'chest').some((e) => e.id === 'eq-crossover'));
 });
 
-test('пошук: «штанг» знаходить усі 10 пунктів «Штанги» (і станову), «крос» — кросовер', () => {
+test('пошук: «штанг» знаходить усі 11 пунктів «Штанги» (і станову), «крос» — кросовер', () => {
   const all = seedEquipment();
   const find = (q) => all.filter((e) => matchesSearch(e, q)).map((e) => e.id);
   const bb = BARBELL.map(([slug]) => `eq-bb-${slug}`);
