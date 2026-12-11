@@ -49,6 +49,49 @@ export function validLogDate(raw, todayStr = today()) {
 const createdAtOf = (session) => (typeof session.createdAt === 'number' ? session.createdAt
   : typeof session.updatedAt === 'number' ? session.updatedAt : Date.now());
 
+const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Місце сесії в дні: час першого підходу, для старих записів — час останньої правки. */
+export const sessionOrder = (s) => finite(s.createdAt) ?? finite(s.updatedAt) ?? 0;
+
+/**
+ * Переставляє вправу дня з місця from на місце to. sessions — сесії одного дня в порядку показу
+ * (daySessions). Місця дня (часи першого підходу) лишаються ті самі — міняється, хто на якому стоїть,
+ * тож сесії поза відрізком from…to не чіпаються. → лише сесії, яким треба записати новий createdAt
+ */
+export function moveInDay(sessions, from, to) {
+  const list = [...(sessions || [])];
+  const n = list.length;
+  const ok = (i) => Number.isInteger(i) && i >= 0 && i < n;
+  if (!ok(from) || !ok(to) || from === to) return [];
+  const slots = list.map(sessionOrder);
+  for (let i = 1; i < n; i++) if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 1;
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  return list
+    .map((s, i) => (sessionOrder(s) === slots[i] ? null : { ...s, createdAt: slots[i] }))
+    .filter(Boolean);
+}
+
+/**
+ * Записує новий порядок вправ дня (перетягування у «Сьогодні» й «Календарі») однією транзакцією.
+ * Бере свіжі записи зі сховища, міняє лише createdAt; updatedAt росте — порядок їде у файлі обміну.
+ * → скільки сесій записано
+ */
+export async function reorderDay(store, sessions, from, to) {
+  const moved = moveInDay(sessions, from, to);
+  if (!moved.length) return 0;
+  const now = Date.now();
+  const fresh = (await Promise.all(moved.map(async (m) => {
+    const cur = typeof store.get === 'function' ? await store.get('sessions', m.id) : m;
+    if (!cur || cur.deleted) return null;
+    return { ...cur, createdAt: m.createdAt, updatedAt: Math.max(now, (cur.updatedAt || 0) + 1) };
+  }))).filter(Boolean);
+  if (typeof store.applyChanges === 'function') await store.applyChanges({ sessions: fresh });
+  else for (const s of fresh) await store.put('sessions', s);
+  return fresh.length;
+}
+
 /** Додає підхід у сесію дня date (за замовчуванням сьогодні) (створює або «оживляє» видалену). → сесія */
 export async function addSet(store, { clientId, equipmentId, exerciseId, set, date = today() }) {
   const all = await forClient(store, 'sessions', clientId, { withDeleted: true });

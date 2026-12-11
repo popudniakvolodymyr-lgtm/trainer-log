@@ -10,10 +10,10 @@
 // «Календар» → «Додати запис на цей день»: панель з тим самим меню тренажерів; тренажер відкривається
 // з ?date=YYYY-MM-DD (форма підходу вже з цією датою), «назад» — у календар на той день.
 
-import { h, mount, sheet } from './dom.js';
+import { h, mount, sheet, toast } from './dom.js';
 import { GROUPS, today, formatDate } from '../core/model.js';
 import { menuEquipment, matchesSearch } from '../core/catalog.js';
-import { listSessions, recentEquipmentIds } from './log-data.js';
+import { listSessions, recentEquipmentIds, reorderDay } from './log-data.js';
 import { sendButton, backupBanner } from './exchange.js';
 import { equipmentIcon } from '../schemes/index.js';
 import { changeRoleButton } from './settings.js';
@@ -167,7 +167,18 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
   const equipment = await ctx.store.all('equipment');
   const view = savedView(client.id);
   const leave = () => patchView(client.id, { scrollY: window.scrollY });
-  const common = { clientId: client.id, sessions, equipment, todayStr: today(), onLeave: leave };
+  // Вправу перетягнули за ≡: записати новий порядок дня і перемалювати на тому ж місці екрана.
+  const reorder = async (daySessions, from, to) => {
+    patchView(client.id, { scrollY: window.scrollY });
+    try {
+      await reorderDay(ctx.store, daySessions, from, to);
+    } catch (err) {
+      console.error(err);
+      toast('Не вдалося зберегти порядок. Спробуйте ще раз.');
+    }
+    ctx.rerender();
+  };
+  const common = { clientId: client.id, sessions, equipment, todayStr: today(), onLeave: leave, onReorder: reorder };
   const content = tab === 'today'
     ? todayView(common)
     : calendarView({

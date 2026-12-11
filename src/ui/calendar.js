@@ -57,6 +57,7 @@ export const canAddOnDay = (day, todayStr) => !!day && day <= todayStr;
  */
 export function calendarView({
   clientId, sessions, equipment, todayStr, view = {}, onView = () => {}, onLeave = null, onAdd = null,
+  onReorder = null,
 }) {
   const dates = workoutDates(sessions);
   const past = pastWorkoutDate(sessions, todayStr);
@@ -96,7 +97,7 @@ export function calendarView({
       ? h('div', { class: 'cal-day-view' },
         h('h2', null, formatDate(day)),
         dayList({
-          clientId, sessions: daySessions(sessions, day), equipment, onLeave,
+          clientId, sessions: daySessions(sessions, day), equipment, onLeave, onReorder,
           date: canAddOnDay(day, todayStr) && day !== todayStr ? day : null,
           emptyText: 'Цього дня нічого не записано',
         }),

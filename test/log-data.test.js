@@ -243,6 +243,79 @@ test('стара сесія без createdAt при першій правці з
   assert.deepEqual(daySessions(await store.all('sessions'), day).map((s) => s.id), ['x', 'y']);
 });
 
+import { moveInDay, reorderDay } from '../src/ui/log-data.js';
+
+const D = (id, exerciseId, updatedAt, createdAt) => ({
+  id, clientId: 'c1', equipmentId: 'eq-03', exerciseId, date: '2026-12-11', sets: [{ reps: 10, weight: 40 }], updatedAt,
+  ...(createdAt === undefined ? {} : { createdAt }),
+});
+const applied = (day, moved) => {
+  const byId = new Map(moved.map((s) => [s.id, s]));
+  return daySessions(day.map((s) => byId.get(s.id) || s), '2026-12-11').map((s) => s.id);
+};
+
+test('moveInDay: забуту вправу з кінця ставимо між двома записаними — міняються лише сесії на відрізку', () => {
+  const day = [D('a', 'x-a', 900, 100), D('b', 'x-b', 910, 200), D('c', 'x-c', 920, 300), D('d', 'x-d', 930, 400)];
+  const moved = moveInDay(day, 3, 1);
+  assert.deepEqual(applied(day, moved), ['a', 'd', 'b', 'c']);
+  assert.deepEqual(moved.map((s) => [s.id, s.createdAt]), [['d', 200], ['b', 300], ['c', 400]], 'перша вправа не чіпається');
+  // вниз і на сусіднє місце
+  assert.deepEqual(applied(day, moveInDay(day, 0, 2)), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(applied(day, moveInDay(day, 1, 2)), ['a', 'c', 'b', 'd']);
+  assert.deepEqual(moveInDay(day, 1, 2).map((s) => s.id).sort(), ['b', 'c']);
+});
+
+test('moveInDay: те саме місце, місце поза списком чи не число — нічого не міняє', () => {
+  const day = [D('a', 'x-a', 900, 100), D('b', 'x-b', 910, 200)];
+  for (const [from, to] of [[0, 0], [0, 2], [-1, 0], [2, 0], [0, 1.5], [null, 1]]) {
+    assert.deepEqual(moveInDay(day, from, to), [], `${from} → ${to}`);
+  }
+  assert.deepEqual(moveInDay([], 0, 1), []);
+});
+
+test('moveInDay: старі сесії без createdAt і однакові часи — порядок усе одно стає таким, як перетягнули', () => {
+  const old = [D('a', 'x-a', 100), D('b', 'x-b', 200), D('c', 'x-c', 300)];
+  const moved = moveInDay(old, 2, 0);
+  assert.deepEqual(applied(old, moved), ['c', 'a', 'b']);
+  assert.ok(moved.every((s) => typeof s.createdAt === 'number'));
+  const same = [D('a', 'x-a', 900, 500), D('b', 'x-b', 910, 500), D('c', 'x-c', 920, 500)];
+  assert.deepEqual(applied(same, moveInDay(same, 0, 2)), ['b', 'c', 'a']);
+});
+
+test('reorderDay: пише новий порядок однією транзакцією, бере свіжий запис і піднімає updatedAt', async () => {
+  const day = [D('a', 'x-a', 900, 100), D('b', 'x-b', 910, 200), D('c', 'x-c', 920, 300)];
+  const db = new Map(day.map((s) => [s.id, { ...s }]));
+  // після малювання екрана в «c» з'явився ще один підхід — перестановка не має його загубити
+  db.set('c', { ...db.get('c'), sets: [{ reps: 10, weight: 40 }, { reps: 8, weight: 45 }], updatedAt: 950 });
+  let calls = 0;
+  const store = {
+    async get(kind, id) { return db.get(id) || null; },
+    async applyChanges(changes) {
+      calls++;
+      for (const s of changes.sessions) db.set(s.id, s);
+    },
+  };
+  assert.equal(await reorderDay(store, day, 2, 0), 3);
+  assert.equal(calls, 1);
+  assert.deepEqual(daySessions([...db.values()], '2026-12-11').map((s) => s.id), ['c', 'a', 'b']);
+  assert.equal(db.get('c').sets.length, 2, 'свіжий підхід на місці');
+  assert.ok([...db.values()].every((s) => s.updatedAt > 950), 'updatedAt зріс — порядок поїде у файлі обміну');
+  assert.equal(await reorderDay(store, day, 1, 1), 0);
+  assert.equal(calls, 1, 'без зміни місця нічого не пишеться');
+});
+
+test('reorderDay: сесію, видалену після малювання екрана, не оживляє', async () => {
+  const day = [D('a', 'x-a', 900, 100), D('b', 'x-b', 910, 200)];
+  const db = new Map([['a', { ...day[0] }], ['b', { ...day[1], deleted: true, updatedAt: 990 }]]);
+  const store = {
+    async get(kind, id) { return db.get(id) || null; },
+    async applyChanges(changes) { for (const s of changes.sessions) db.set(s.id, s); },
+  };
+  assert.equal(await reorderDay(store, day, 1, 0), 1);
+  assert.equal(db.get('b').deleted, true);
+  assert.equal(db.get('b').updatedAt, 990);
+});
+
 import { deleteClient } from '../src/ui/log-data.js';
 
 test('byClient використовується, коли є у сховищі; deleteClient видаляє клієнта атомарно через applyChanges', async () => {
