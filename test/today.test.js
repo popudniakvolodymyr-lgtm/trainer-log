@@ -22,10 +22,34 @@ const SESSIONS = [
   S('s6', '2026-10-14', 'eq-03-a', 'eq-03', [], 160),
 ];
 
-test('groupByDay: дні → сесії в порядку виконання (за updatedAt), без видалених і порожніх', () => {
+test('groupByDay: дні → сесії в порядку виконання (старі записи — за updatedAt), без видалених і порожніх', () => {
   const g = groupByDay(SESSIONS);
   assert.deepEqual(Object.keys(g).sort(), ['2026-10-10', '2026-10-17', '2026-10-18']);
   assert.deepEqual(g['2026-10-17'].map((s) => s.id), ['s3', 's2']);
+});
+
+test('groupByDay: порядок дня — за першим підходом (createdAt); правка вправи не кидає її в кінець', () => {
+  const day = '2026-12-11';
+  const set = [{ reps: 10, weight: 40 }];
+  const sessions = [
+    // перша вправа дня, щойно поправлена: updatedAt найбільший, але місце — перше
+    S('first', day, 'eq-03-a', 'eq-03', set, 900, { createdAt: 100 }),
+    S('second', day, 'eq-04-a', 'eq-04', set, 250, { createdAt: 200 }),
+    S('third', day, 'd-a', 'eq-dumbbells', set, 300, { createdAt: 300 }),
+  ];
+  assert.deepEqual(groupByDay(sessions)[day].map((s) => s.id), ['first', 'second', 'third']);
+  assert.deepEqual(daySessions([...sessions].reverse(), day).map((s) => s.id), ['first', 'second', 'third']);
+});
+
+test('groupByDay: старі записи без createdAt стоять за updatedAt поруч із новими; сміття в createdAt не ламає порядок', () => {
+  const day = '2026-12-11';
+  const set = [{ reps: 10, weight: 40 }];
+  const g = groupByDay([
+    S('new', day, 'eq-03-a', 'eq-03', set, 500, { createdAt: 250 }),
+    S('old-late', day, 'eq-04-a', 'eq-04', set, 300),
+    S('old-early', day, 'd-a', 'eq-dumbbells', set, 200, { createdAt: 'x' }),
+  ]);
+  assert.deepEqual(g[day].map((s) => s.id), ['old-early', 'new', 'old-late']);
 });
 
 test('daySessions: сесії одного дня; порожній день → []', () => {

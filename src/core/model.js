@@ -13,7 +13,9 @@
 //            тренажері); немає — тип тренажера (exerciseWeightMode).
 // Adjustment { id, label, kind: 'positions'|'options', count?, options?: [{id,label,color?}],
 //              approx?: bool, unknown?: bool, deleted? }
-// Session    { id, clientId, equipmentId, exerciseId, date:'YYYY-MM-DD', sets: Set[], updatedAt, deleted? }
+// Session    { id, clientId, equipmentId, exerciseId, date:'YYYY-MM-DD', sets: Set[], createdAt?, updatedAt, deleted? }
+//            createdAt (мс) — час першого підходу: порядок вправ дня у «Сьогодні» й «Календарі»; у старих
+//            записів його немає, поки їх не поправлять.
 // Set        single: { reps, weight } · perHand: { reps, left, right }
 //            legs: { reps, weight, leg: null|'left'|'right' } (null — дві ноги, загальна вага на платформі;
 //                  старі записи цих тренажерів у вигляді perHand { reps, left, right } читаються як були)

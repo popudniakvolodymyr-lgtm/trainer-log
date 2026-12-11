@@ -1,13 +1,17 @@
 // Вкладка «Сьогодні» картки клієнта й спільний список виконаного за день (його ж показує «Календар»).
 // Чисті функції (groupByDay, daySessions, dayEntries, pastWorkoutDate) — без DOM, їх тестує test/today.test.js.
-// Порядок виконання: у сесії немає часу створення, тож за порядок править updatedAt (останній підхід).
+// Порядок виконання: за часом першого підходу вправи (createdAt) — правка чи новий підхід місця не міняють.
+// Сесії, записані до появи createdAt, стоять за updatedAt, доки їх не поправлять (тоді місце закріплюється).
 
 import { h } from './dom.js';
 import { formatSetLine } from '../core/model.js';
 import { equipmentIcon } from '../schemes/index.js';
 
 const hasSets = (s) => s && !s.deleted && Array.isArray(s.sets) && s.sets.length > 0;
-const byUpdated = (a, b) => (a.updatedAt || 0) - (b.updatedAt || 0);
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** Місце сесії в дні: час першого підходу, для старих записів — час останньої правки. */
+export const sessionOrder = (s) => num(s.createdAt) ?? num(s.updatedAt) ?? 0;
+const byOrder = (a, b) => sessionOrder(a) - sessionOrder(b) || (a.updatedAt || 0) - (b.updatedAt || 0);
 
 /** Дні з записами: { 'YYYY-MM-DD': Session[] } — у порядку виконання; без видалених і порожніх сесій. */
 export function groupByDay(sessions) {
@@ -16,7 +20,7 @@ export function groupByDay(sessions) {
     if (!hasSets(s)) continue;
     (days[s.date] ||= []).push(s);
   }
-  for (const list of Object.values(days)) list.sort(byUpdated);
+  for (const list of Object.values(days)) list.sort(byOrder);
   return days;
 }
 

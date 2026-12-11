@@ -191,6 +191,58 @@ test('deleteSet м\'який: прибирає один підхід; остан
   assert.deepEqual(await listSessions(store, 'c1'), []);
 });
 
+import { updateSet } from '../src/ui/log-data.js';
+import { daySessions } from '../src/ui/today.js';
+
+test('порядок вправ дня тримається: новий підхід, правка й видалення підходу в першій вправі не кидають її в кінець', async () => {
+  const day = '2026-12-11';
+  const store = memoryStore();
+  const a = { clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a' };
+  const b = { clientId: 'c1', equipmentId: 'eq-04', exerciseId: 'eq-04-a' };
+  const c = { clientId: 'c1', equipmentId: 'eq-02', exerciseId: 'eq-02-a' };
+  const order = async () => daySessions(await store.all('sessions'), day).map((s) => s.exerciseId);
+  const tick = () => new Promise((r) => setTimeout(r, 3));
+
+  await addSet(store, { ...a, set: { reps: 10, weight: 40 }, date: day });
+  await tick();
+  await addSet(store, { ...b, set: { reps: 10, weight: 100 }, date: day });
+  await tick();
+  await addSet(store, { ...c, set: { reps: 10, weight: 50 }, date: day });
+  assert.deepEqual(await order(), ['eq-03-a', 'eq-04-a', 'eq-02-a']);
+
+  const first = async () => (await store.all('sessions')).find((s) => s.exerciseId === 'eq-03-a');
+  const created = (await first()).createdAt;
+  assert.equal(typeof created, 'number');
+
+  await tick();
+  await addSet(store, { ...a, set: { reps: 8, weight: 45 }, date: day });
+  assert.deepEqual(await order(), ['eq-03-a', 'eq-04-a', 'eq-02-a'], 'новий підхід у першій вправі');
+  await updateSet(store, await first(), 0, { reps: 12, weight: 40 });
+  assert.deepEqual(await order(), ['eq-03-a', 'eq-04-a', 'eq-02-a'], 'правка підходу');
+  await deleteSet(store, await first(), 1);
+  assert.deepEqual(await order(), ['eq-03-a', 'eq-04-a', 'eq-02-a'], 'видалення підходу');
+  assert.equal((await first()).createdAt, created, 'час першого підходу не змінився');
+
+  // видалили останній підхід і записали вправу заново — тепер вона остання
+  await deleteSet(store, await first(), 0);
+  await tick();
+  await addSet(store, { ...a, set: { reps: 10, weight: 40 }, date: day });
+  assert.deepEqual(await order(), ['eq-04-a', 'eq-02-a', 'eq-03-a']);
+});
+
+test('стара сесія без createdAt при першій правці закріплює теперішнє місце (updatedAt до правки)', async () => {
+  const day = '2026-12-10';
+  const store = memoryStore([
+    { id: 'x', clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a', date: day, sets: [{ reps: 10, weight: 40 }], updatedAt: 100 },
+    { id: 'y', clientId: 'c1', equipmentId: 'eq-04', exerciseId: 'eq-04-a', date: day, sets: [{ reps: 10, weight: 100 }], updatedAt: 200 },
+  ]);
+  await updateSet(store, store.rows.get('x'), 0, { reps: 11, weight: 40 });
+  assert.equal(store.rows.get('x').createdAt, 100);
+  assert.deepEqual(daySessions(await store.all('sessions'), day).map((s) => s.id), ['x', 'y']);
+  await addSet(store, { clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a', set: { reps: 9, weight: 40 }, date: day });
+  assert.deepEqual(daySessions(await store.all('sessions'), day).map((s) => s.id), ['x', 'y']);
+});
+
 import { deleteClient } from '../src/ui/log-data.js';
 
 test('byClient використовується, коли є у сховищі; deleteClient видаляє клієнта атомарно через applyChanges', async () => {

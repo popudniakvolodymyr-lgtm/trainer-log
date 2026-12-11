@@ -42,27 +42,41 @@ export function validLogDate(raw, todayStr = today()) {
   return raw <= todayStr ? raw : null;
 }
 
+/**
+ * Час першого підходу сесії — за ним «Сьогодні» й «Календар» тримають порядок вправ дня (sessionOrder).
+ * Сесія, записана до появи createdAt, при першій правці закріплює своє теперішнє місце (updatedAt до правки).
+ */
+const createdAtOf = (session) => (typeof session.createdAt === 'number' ? session.createdAt
+  : typeof session.updatedAt === 'number' ? session.updatedAt : Date.now());
+
 /** Додає підхід у сесію дня date (за замовчуванням сьогодні) (створює або «оживляє» видалену). → сесія */
 export async function addSet(store, { clientId, equipmentId, exerciseId, set, date = today() }) {
   const all = await forClient(store, 'sessions', clientId, { withDeleted: true });
   const found = all.find((s) => s.exerciseId === exerciseId && s.date === date);
   if (found) {
     const { deleted, ...rest } = found;
-    return store.put('sessions', { ...rest, equipmentId, sets: deleted ? [set] : [...found.sets, set] });
+    // «Оживлена» сесія — вправу записують заново: вона стає в кінець дня.
+    return store.put('sessions', {
+      ...rest, equipmentId,
+      createdAt: deleted ? Date.now() : createdAtOf(found),
+      sets: deleted ? [set] : [...found.sets, set],
+    });
   }
-  return store.put('sessions', { id: uuid(), clientId, equipmentId, exerciseId, date, sets: [set] });
+  return store.put('sessions', { id: uuid(), clientId, equipmentId, exerciseId, date, createdAt: Date.now(), sets: [set] });
 }
 
 /** Замінює підхід з номером index. */
 export async function updateSet(store, session, index, set) {
   const sets = session.sets.map((s, i) => (i === index ? set : s));
-  return store.put('sessions', { ...session, sets });
+  return store.put('sessions', { ...session, createdAt: createdAtOf(session), sets });
 }
 
 /** Прибирає підхід; якщо він останній — м'яко видаляє всю сесію. */
 export async function deleteSet(store, session, index) {
   if (session.sets.length <= 1) return store.remove('sessions', session.id);
-  return store.put('sessions', { ...session, sets: session.sets.filter((_, i) => i !== index) });
+  return store.put('sessions', {
+    ...session, createdAt: createdAtOf(session), sets: session.sets.filter((_, i) => i !== index),
+  });
 }
 
 /** Значення регулювань клієнта для вправи: {[adjustmentId]: value}. */
