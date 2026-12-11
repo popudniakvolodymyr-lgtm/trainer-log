@@ -71,6 +71,42 @@ a { color: var(--primary); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+/* --- таймер і секундомір: кнопка в шапці й панель --- */
+.clock-btn { flex: none; color: var(--text); font-variant-numeric: tabular-nums; }
+.clock-btn.has-time {
+  width: auto; min-width: 48px; padding: 0 10px; height: 40px;
+  font-size: 1.05rem; font-weight: 700;
+  background: var(--primary-soft); color: var(--primary);
+}
+.clock-btn.is-paused { opacity: 0.7; }
+.clock-btn.is-done { background: var(--danger); color: #fff; animation: clock-blink 1s steps(2, start) infinite; }
+@keyframes clock-blink { to { opacity: 0.55; } }
+.clock { display: flex; flex-direction: column; gap: var(--gap); }
+.clock-tabs { margin: 0; }
+.clock-time {
+  text-align: center; font-size: 4rem; font-weight: 700; line-height: 1.1; padding: 8px 0;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
+}
+.clock-time.is-done { color: var(--danger); }
+.clock-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.clock-preset { min-height: 48px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+.clock-preset.is-active { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.clock-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.clock-auto { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; cursor: pointer; }
+.clock-check { width: 26px; height: 26px; flex: none; accent-color: var(--primary); }
+.clock-note { margin: 0; font-size: 0.9rem; }
+@media (prefers-reduced-motion: reduce) { .clock-btn.is-done { animation: none; } }
+
+/* --- «Є нова версія програми» --- */
+.update-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px 8px 16px;
+  background: var(--primary-soft); color: var(--text);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.update-btn { min-height: 44px; padding: 6px 16px; flex: none; }
+
 .view {
   max-width: 640px; margin: 0 auto;
   padding: 12px 16px 32px;

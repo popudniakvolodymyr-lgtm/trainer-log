@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 27;
+const CACHE_VERSION = 28;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -61,6 +61,7 @@ const PRECACHE = [
   'src/core/chartdata.js',
   'src/core/model.js',
   'src/core/sync.js',
+  'src/core/timer.js',
   'src/schemes/barbell.js',
   'src/schemes/butterfly.js',
   'src/schemes/cardio.js',
@@ -79,6 +80,7 @@ const PRECACHE = [
   'src/ui/chart.js',
   'src/ui/client.js',
   'src/ui/clients.js',
+  'src/ui/clock.js',
   'src/ui/dom.js',
   'src/ui/equipment.js',
   'src/ui/exchange.js',
@@ -88,6 +90,7 @@ const PRECACHE = [
   'src/ui/settings.js',
   'src/ui/start.js',
   'src/ui/today.js',
+  'src/ui/update.js',
 ];
 
 self.addEventListener('install', (event) => {

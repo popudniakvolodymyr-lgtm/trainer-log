@@ -10,6 +10,7 @@ import { chartSeries } from '../core/chartdata.js';
 import { renderChart } from './chart.js';
 import { renderScheme } from '../schemes/index.js';
 import { openSetForm, openSettingPicker } from './log-form.js';
+import { restAfterSet } from './clock.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
   formChoices, saveChoices,
@@ -137,6 +138,8 @@ export async function renderExercise(container, ctx) {
       onSave: async (set, date) => {
         const day = date || todayStr;
         await addSet(store, { ...common, set, date: day });
+        // Підхід на сьогодні — починається відпочинок (кардіо не рахуємо; запис заднім числом — теж).
+        if (day === todayStr && weightMode !== 'cardio') restAfterSet();
         // Підхід на сьогодні: вибраний хват стає налаштуванням (схема показує те саме).
         // Минула дата — лише сам підхід.
         if (day === todayStr && set.adj) {

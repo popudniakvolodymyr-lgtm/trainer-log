@@ -13,6 +13,8 @@ import { renderClient } from './ui/client.js';
 import { renderExercise } from './ui/exercise.js';
 import { renderEquipment } from './ui/equipment.js';
 import { validLogDate } from './ui/log-data.js';
+import { watchServiceWorker } from './ui/update.js';
+import { clockButton } from './ui/clock.js';
 
 
 /**
@@ -155,6 +157,7 @@ function renderTopbar(meta, route) {
       onclick: () => goBack(meta),
     }, '‹'),
     h('a', { class: 'topbar-title', href: home }, 'Журнал тренера'),
+    route.bare ? null : clockButton(),
     route.bare ? null : h('a', {
       class: 'btn-icon', href: '#/settings', 'aria-label': 'Налаштування',
       'aria-current': route.name === 'settings' ? 'page' : null,
@@ -209,11 +212,6 @@ async function render() {
   lastHash = location.hash;
 }
 
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker:', err));
-}
-
 async function main() {
   try {
     store = await openStore();
@@ -227,7 +225,7 @@ async function main() {
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   window.addEventListener('hashchange', render);
   await render();
-  registerServiceWorker();
+  watchServiceWorker();
 }
 
 // У node (тести nav.test.js) лише чисті функції маршрутів — без запуску програми.
