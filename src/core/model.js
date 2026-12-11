@@ -24,6 +24,7 @@
 //              (ручка, хват, стійка) на момент підходу; feel: 1..5 — як пройшов (FEELS).
 // Setting    { id: `${clientId}|${exerciseId}|${adjustmentId}`, clientId, equipmentId, exerciseId,
 //              adjustmentId, value, updatedAt, by:'trainer'|'client' }
+// Measurement { id, clientId, date, values } — заміри клієнта, див. src/core/measure.js.
 // Meta       { role, deviceId, clientId, trainerName, lastBackupAt, aliases, catalogVersion? }
 
 export function uuid() {
@@ -348,9 +349,9 @@ export function formatDate(date) {
 
 /**
  * Що зникне з телефона при «Змінити роль» (W7): живі клієнти (у клієнта — крім своєї картки),
- * підходи, налаштування і тренажери, змінені на цьому телефоні (updatedAt > 0).
- * state = { clients, sessions, settings, equipment }, meta = { role, clientId }
- * → { clients, sessions, settings, equipment } (кількості)
+ * підходи, налаштування, заміри і тренажери, змінені на цьому телефоні (updatedAt > 0).
+ * state = { clients, sessions, settings, equipment, measurements }, meta = { role, clientId }
+ * → { clients, sessions, settings, equipment, measurements } (кількості)
  */
 export function localRecordCounts(state = {}, meta = {}) {
   const live = (list) => (list || []).filter((x) => x && !x.deleted);
@@ -360,6 +361,7 @@ export function localRecordCounts(state = {}, meta = {}) {
     sessions: live(state.sessions).length,
     settings: live(state.settings).length,
     equipment: live(state.equipment).filter((e) => (e.updatedAt || 0) > 0).length,
+    measurements: live(state.measurements).length,
   };
 }
 

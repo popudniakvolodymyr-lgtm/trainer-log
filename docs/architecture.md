@@ -17,11 +17,13 @@
   - `catalog.js` — стартові 28 тренажерів із детермінованими id (`eq-03`, `eq-dumbbells`, вправи `eq-03-a`), однаковими на всіх телефонах; ручки `HANDLES`.
   - `sync.js` володіє форматом файлу обміну (`FORMAT='trainer-log'`, `VERSION=1`, види `client-to-trainer` / `trainer-to-client` / `backup`) і правилами злиття.
   - `chartdata.js` — `chartSeries(weightMode, sessions)`: кожен підхід — точка, без «робочої ваги».
-- `src/store.js` володіє IndexedDB: `all/get/put/putMany/remove/applyChanges/snapshot/replaceAll`; засіває каталог при кожному відкритті (доповнює відсутні id).
+  - `measure.js` — заміри клієнта: показники (`METRICS`: склад тіла зі звіту Accuniq, обхвати), перевірка введення, зміни проти попереднього заміру, дані графіка. Один замір на клієнта й дату (id `m-<клієнт>-<дата>`).
+  - `timer.js` — таймер відпочинку й секундомір на мітках часу (екран — `ui/clock.js`, стан у `localStorage`, у файл обміну не йде).
+- `src/store.js` володіє IndexedDB (версія бази 2: `clients`, `equipment`, `sessions`, `settings`, `measurements`): `all/get/put/putMany/remove/applyChanges/snapshot/replaceAll`; засіває каталог при кожному відкритті (доповнює відсутні id).
 - `src/schemes/*` — малюнки тренажерів. `registry.js` зіставляє `equipment.schemeId` з модулем (`butterfly`, `lever-pulldown`, `low-row`); без схеми — заглушка + список регулювань. Модуль схеми: `{id, ADJUSTMENTS, HINTS, draw(values, adjustments) -> SVG-рядок}` з `data-adj`. Схема лише відображає значення, не зберігає. `equipment-edit.js` — чисті функції редагування тренажера тренером.
 - `src/ui/*` — екрани та DOM-хелпери (`dom.js`: `h`, `mount`, `toast`, `confirmDialog`, `sheet`). `log-data.js` — операції над записами для екранів, `log-form.js` — форми підходу й вибору налаштування. Браузерних `alert/confirm` немає.
 - `src/share.js` — `shareFile` / `downloadFile` / `pickFile` (меню «Поділитися» або завантаження файлу).
-- `sw.js` — кеш-спершу, весь додаток у `PRECACHE`.
+- `sw.js` — кеш-спершу, весь додаток у `PRECACHE`. `ui/update.js` показує «Є нова версія програми», коли новий service worker перебрав відкриту сторінку.
 
 ## Домовленості проєкту
 

@@ -2,6 +2,7 @@
 // Без DOM. Одна сесія = клієнт + вправа + дата; нові підходи дня додаються до неї.
 
 import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
+import { measurementId } from '../core/measure.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
 
@@ -189,12 +190,31 @@ export async function saveChoices(store, { clientId, equipmentId, exerciseId, ad
   return n;
 }
 
-/** Видаляє клієнта разом з усіма його сесіями й налаштуваннями (м'яко й атомарно, щоб видалення передалось при обміні). */
+/** Живі заміри клієнта (порядок — як у сховищі; сортує measure.sortMeasurements). */
+export async function listMeasurements(store, clientId) {
+  return forClient(store, 'measurements', clientId);
+}
+
+/**
+ * Зберігає замір клієнта на дату: один запис на клієнта й дату (id — measurementId), нові значення
+ * замінюють старі цілком; видалений раніше замір цієї дати «оживає». → запис
+ */
+export async function saveMeasurement(store, { clientId, date, values }) {
+  return store.put('measurements', { id: measurementId(clientId, date), clientId, date, values: { ...values } });
+}
+
+/** Прибирає замір (м'яко — видалення поїде у файлі обміну). */
+export async function deleteMeasurement(store, measurement) {
+  return store.remove('measurements', measurement.id);
+}
+
+/** Видаляє клієнта разом з усіма його сесіями, налаштуваннями й замірами (м'яко й атомарно, щоб видалення передалось при обміні). */
 export async function deleteClient(store, clientId) {
-  const [client, sessions, settings] = await Promise.all([
+  const [client, sessions, settings, measurements] = await Promise.all([
     typeof store.get === 'function' ? store.get('clients', clientId) : null,
     forClient(store, 'sessions', clientId),
     forClient(store, 'settings', clientId),
+    forClient(store, 'measurements', clientId),
   ]);
   if (typeof store.applyChanges === 'function') {
     const now = Date.now();
@@ -203,9 +223,11 @@ export async function deleteClient(store, clientId) {
       clients: client && !client.deleted ? [tomb(client)] : [],
       sessions: sessions.map(tomb),
       settings: settings.map(tomb),
+      measurements: measurements.map(tomb),
     });
     return;
   }
+  for (const m of measurements) await store.remove('measurements', m.id);
   for (const s of sessions) await store.remove('sessions', s.id);
   for (const s of settings) await store.remove('settings', s.id);
   await store.remove('clients', clientId);

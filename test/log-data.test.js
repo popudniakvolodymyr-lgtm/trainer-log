@@ -328,6 +328,10 @@ test('byClient використовується, коли є у сховищі; 
     settings: new Map([
       ['c1|eq-03-a|seat', { id: 'c1|eq-03-a|seat', clientId: 'c1', equipmentId: 'eq-03', exerciseId: 'eq-03-a', adjustmentId: 'seat', value: 3, updatedAt: 10 }],
     ]),
+    measurements: new Map([
+      ['m-c1-2026-12-01', { id: 'm-c1-2026-12-01', clientId: 'c1', date: '2026-12-01', values: { weight: 62 }, updatedAt: 10 }],
+      ['m-c2-2026-12-01', { id: 'm-c2-2026-12-01', clientId: 'c2', date: '2026-12-01', values: { weight: 90 }, updatedAt: 10 }],
+    ]),
   };
   let byClientCalls = 0;
   let applyCalls = 0;
@@ -340,7 +344,7 @@ test('byClient використовується, коли є у сховищі; 
     async get(kind, id) { return db[kind].get(id) || null; },
     async applyChanges(changes) {
       applyCalls++;
-      for (const k of ['clients', 'sessions', 'settings']) {
+      for (const k of ['clients', 'sessions', 'settings', 'measurements']) {
         for (const rec of changes[k] || []) db[k].set(rec.id, rec);
       }
     },
@@ -351,6 +355,7 @@ test('byClient використовується, коли є у сховищі; 
   const vals = await settingValues(indexedStore, 'c1', 'eq-03-a');
   assert.deepEqual(vals, { seat: 3 });
   assert.equal(byClientCalls, 2);
+  assert.equal((await listMeasurements(indexedStore, 'c1')).length, 1);
 
   await deleteClient(indexedStore, 'c1');
   assert.equal(applyCalls, 1, 'одна атомарна транзакція applyChanges');
@@ -359,4 +364,38 @@ test('byClient використовується, коли є у сховищі; 
   assert.equal(db.settings.get('c1|eq-03-a|seat').deleted, true);
   assert.equal(db.clients.get('c2').deleted, undefined, 'інший клієнт не зачеплений');
   assert.equal(db.sessions.get('s2').deleted, undefined);
+  assert.equal(db.measurements.get('m-c1-2026-12-01').deleted, true, 'заміри клієнта видаляються разом з ним');
+  assert.equal(db.measurements.get('m-c2-2026-12-01').deleted, undefined);
+});
+
+import { listMeasurements, saveMeasurement, deleteMeasurement } from '../src/ui/log-data.js';
+
+test('заміри: один запис на клієнта й дату — повторне збереження замінює, видалення м\'яке, збереження «оживляє»', async () => {
+  const rows = new Map();
+  let clock = 100;
+  const store = {
+    async all(kind, { withDeleted = false } = {}) {
+      assert.equal(kind, 'measurements');
+      return [...rows.values()].filter((m) => withDeleted || !m.deleted);
+    },
+    async get(kind, id) { return rows.get(id) || null; },
+    async put(kind, obj) {
+      const saved = { ...obj, updatedAt: ++clock };
+      rows.set(saved.id, saved);
+      return saved;
+    },
+    async remove(kind, id) { return this.put(kind, { ...rows.get(id), deleted: true }); },
+  };
+  const first = await saveMeasurement(store, { clientId: 'c1', date: '2026-12-01', values: { weight: 62.4, waist: 70 } });
+  assert.equal(first.id, 'm-c1-2026-12-01');
+  await saveMeasurement(store, { clientId: 'c1', date: '2026-12-01', values: { weight: 62 } });
+  await saveMeasurement(store, { clientId: 'c2', date: '2026-12-01', values: { weight: 90 } });
+  assert.equal(rows.size, 2);
+  assert.deepEqual((await listMeasurements(store, 'c1')).map((m) => m.values), [{ weight: 62 }]);
+  await deleteMeasurement(store, rows.get('m-c1-2026-12-01'));
+  assert.deepEqual(await listMeasurements(store, 'c1'), []);
+  assert.equal(rows.get('m-c1-2026-12-01').deleted, true, 'запис лишився — видалення поїде у файлі обміну');
+  const back = await saveMeasurement(store, { clientId: 'c1', date: '2026-12-01', values: { weight: 61.8 } });
+  assert.equal(back.deleted, undefined);
+  assert.equal((await listMeasurements(store, 'c1')).length, 1);
 });

@@ -4,8 +4,9 @@
 // Кнопка тренажера — значок (equipmentIcon) + назва. Перед переходом на тренажер прокрутка й
 // пошуковий запит пишуться в history.state цього кроку ({menu:{scrollY, query}}): «назад» на
 // меню їх відновлює (Q6); render повертає { scrollY } — app.js прокручує після вставки.
-// Вгорі три вкладки: «Тренажери» (меню), «Сьогодні», «Календар». Вкладка й стан календаря живуть у
-// history.state.view ({clientId, tab, month, day, scrollY}): перемикання — replaceState, без нових кроків
+// Вгорі чотири вкладки: «Тренажери» (меню), «Сьогодні», «Календар», «Заміри». Вкладка, стан календаря
+// й показник графіка замірів живуть у
+// history.state.view ({clientId, tab, month, day, metric, scrollY}): перемикання — replaceState, без нових кроків
 // історії, тож «назад» з тренажера повертає на ту саму вкладку й місце.
 // «Календар» → «Додати запис на цей день»: панель з тим самим меню тренажерів; тренажер відкривається
 // з ?date=YYYY-MM-DD (форма підходу вже з цією датою), «назад» — у календар на той день.
@@ -13,15 +14,18 @@
 import { h, mount, sheet, toast } from './dom.js';
 import { GROUPS, today, formatDate } from '../core/model.js';
 import { menuEquipment, matchesSearch } from '../core/catalog.js';
-import { listSessions, recentEquipmentIds, reorderDay } from './log-data.js';
+import {
+  listSessions, recentEquipmentIds, reorderDay, listMeasurements, saveMeasurement, deleteMeasurement,
+} from './log-data.js';
 import { sendButton, backupBanner } from './exchange.js';
 import { equipmentIcon } from '../schemes/index.js';
 import { changeRoleButton } from './settings.js';
 import { todayView } from './today.js';
 import { calendarView } from './calendar.js';
+import { measuresView } from './measures.js';
 
 const RECENT_LIMIT = 6;
-const TABS = [['menu', 'Тренажери'], ['today', 'Сьогодні'], ['calendar', 'Календар']];
+const TABS = [['menu', 'Тренажери'], ['today', 'Сьогодні'], ['calendar', 'Календар'], ['measures', 'Заміри']];
 
 const eqHref = (clientId, equipmentId, date = null) =>
   `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(equipmentId)}${date ? `?date=${date}` : ''}`;
@@ -162,6 +166,28 @@ async function openDayMenu(ctx, client, date, sessions) {
   }
 }
 
+/** Вкладка «Заміри»: запис і видалення перемальовують екран на тому ж місці. */
+async function measuresTab(ctx, client, view) {
+  const measurements = await listMeasurements(ctx.store, client.id);
+  const redraw = (text) => {
+    patchView(client.id, { scrollY: window.scrollY });
+    toast(text);
+    ctx.rerender();
+  };
+  return measuresView({
+    measurements, todayStr: today(), view,
+    onView: (patch) => patchView(client.id, patch),
+    onSave: async (date, values) => {
+      await saveMeasurement(ctx.store, { clientId: client.id, date, values });
+      redraw(date === today() ? 'Замір збережено' : `Замір на ${formatDate(date)} збережено`);
+    },
+    onDelete: async (measurement) => {
+      await deleteMeasurement(ctx.store, measurement);
+      redraw('Замір видалено');
+    },
+  });
+}
+
 /** Вкладки «Сьогодні» й «Календар»: перед переходом на тренажер запам'ятовують прокрутку. */
 async function renderDayTab(container, ctx, client, tab, sessions) {
   const equipment = await ctx.store.all('equipment');
@@ -179,7 +205,9 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
     ctx.rerender();
   };
   const common = { clientId: client.id, sessions, equipment, todayStr: today(), onLeave: leave, onReorder: reorder };
-  const content = tab === 'today'
+  const content = tab === 'measures'
+    ? await measuresTab(ctx, client, view)
+    : tab === 'today'
     ? todayView(common)
     : calendarView({
       ...common, view, onView: (patch) => patchView(client.id, patch),

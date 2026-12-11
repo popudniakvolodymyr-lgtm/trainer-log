@@ -182,6 +182,10 @@
 .client-tabs { border: 0; font: inherit; }
 .client-tab { border: 0; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
 .client-tab.is-active { background: var(--primary); color: var(--primary-text); }
+/* чотири вкладки картки: назви цілими на вузькому телефоні */
+.client-tabs { gap: 2px; }
+.client-tabs .client-tab { padding: 8px 2px; font-size: 0.9rem; min-width: 0; }
+@media (max-width: 359px) { .client-tabs .client-tab { font-size: 0.8rem; } }
 .day-list { list-style: none; margin: 0; padding: 0; }
 .day-row {
   display: flex; flex-direction: column; gap: 6px;
@@ -237,3 +241,29 @@
 .cal-day-view h2 { margin: var(--gap) 0 8px; }
 .cal-add { margin: var(--gap) 0 0; width: 100%; }
 .day-menu .eq-menu { margin: 0; }
+
+/* --- вкладка «Заміри»: форма, графік показника, список --- */
+.measures { display: flex; flex-direction: column; gap: var(--gap); }
+.measure-chips { margin: 4px 0 0; }
+.measure-list .measure-card {
+  display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left;
+  font: inherit; color: var(--text); cursor: pointer; padding: 12px 14px;
+}
+.measure-card:active { background: var(--primary-soft); }
+.measure-date { font-weight: 700; }
+.measure-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; }
+.measure-val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; line-height: 1.35; }
+.measure-val-label { color: var(--muted); }
+.measure-val-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.measure-delta { font-size: 0.85rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.measure-form { gap: 10px; }
+.measure-note { margin: 0; }
+.measure-note:empty { display: none; }
+.measure-group { border: 0; padding: 0; margin: 4px 0 0; min-width: 0; }
+.measure-legend { padding: 0; margin: 0 0 6px; font-weight: 700; font-size: 1.05rem; }
+.measure-hint { font-weight: 400; font-size: 0.9rem; }
+.measure-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.measure-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.measure-label { font-weight: 600; font-size: 0.95rem; }
+.measure-input { width: 100%; min-width: 0; }
+.measure-field .field-error { min-height: 0; font-size: 0.85rem; }

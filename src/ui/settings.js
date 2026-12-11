@@ -27,6 +27,7 @@ function recordsText(info) {
   if (info.clients) parts.push(`${info.clients} ${plural(info.clients, 'клієнт', 'клієнти', 'клієнтів')}`);
   if (info.days) parts.push(`${info.days} ${plural(info.days, 'день тренувань', 'дні тренувань', 'днів тренувань')}`);
   if (info.settings) parts.push(`${info.settings} ${plural(info.settings, 'налаштування', 'налаштування', 'налаштувань')}`);
+  if (info.measurements) parts.push(`${info.measurements} ${plural(info.measurements, 'замір', 'заміри', 'замірів')}`);
   if (info.equipment) parts.push(`${info.equipment} ${plural(info.equipment, 'змінений тренажер', 'змінені тренажери', 'змінених тренажерів')}`);
   return parts.join(', ');
 }

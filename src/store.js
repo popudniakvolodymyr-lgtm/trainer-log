@@ -3,15 +3,19 @@
 // openStore() → Promise<Store>
 // Store: getMeta(), setMeta(patch), all(kind, {withDeleted}), get(kind, id), put(kind, obj),
 //        putMany(kind, objs), remove(kind, id), snapshot(), replaceAll(snapshot), clearAll()
-// kind: 'clients' | 'equipment' | 'sessions' | 'settings'
+// kind: 'clients' | 'equipment' | 'sessions' | 'settings' | 'measurements'
 
 import { uuid } from './core/model.js';
 import { upgradeEquipment, CATALOG_VERSION } from './core/catalog.js';
 
-export const KINDS = Object.freeze(['clients', 'equipment', 'sessions', 'settings']);
+export const KINDS = Object.freeze(['clients', 'equipment', 'sessions', 'settings', 'measurements']);
+// Види з індексом clientId (byClient).
+const BY_CLIENT = Object.freeze(['sessions', 'settings', 'measurements']);
 const META = 'meta';
 const META_KEY = 'meta';
-const DB_VERSION = 1;
+// 1 — клієнти, тренажери, сесії, налаштування; 2 — заміри клієнтів (measurements). Оновлення лише
+// додає відсутні сховища: наявні записи не чіпає.
+const DB_VERSION = 2;
 
 const DEFAULT_META = () => ({
   role: null,
@@ -46,11 +50,15 @@ function openDb(idb, name) {
       for (const kind of KINDS) {
         if (!db.objectStoreNames.contains(kind)) {
           const os = db.createObjectStore(kind, { keyPath: 'id' });
-          if (kind === 'sessions' || kind === 'settings') os.createIndex('clientId', 'clientId');
+          if (BY_CLIENT.includes(kind)) os.createIndex('clientId', 'clientId');
         }
       }
     };
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => {
+      // Новіша версія програми в іншій вкладці хоче оновити базу — відпускаємо її, а не блокуємо.
+      r.result.onversionchange = () => r.result.close();
+      resolve(r.result);
+    };
     r.onerror = () => reject(r.error);
     r.onblocked = () => reject(new Error('Базу даних відкрито в іншій вкладці — закрийте її'));
   });
@@ -115,11 +123,11 @@ export async function openStore({
       return withDeleted ? list : list.filter((x) => !x.deleted);
     },
 
-    /** Усі записи клієнта за індексом clientId ('sessions' | 'settings'); без видалених, якщо не {withDeleted:true}. */
+    /** Усі записи клієнта за індексом clientId (сесії, налаштування, заміри); без видалених, якщо не {withDeleted:true}. */
     async byClient(kind, clientId, { withDeleted = false } = {}) {
       checkKind(kind);
-      if (kind !== 'sessions' && kind !== 'settings') {
-        throw new Error(`Індекс clientId є лише для sessions і settings: ${kind}`);
+      if (!BY_CLIENT.includes(kind)) {
+        throw new Error(`Індексу clientId немає для: ${kind}`);
       }
       const tx = db.transaction(kind, 'readonly');
       const list = await req(tx.objectStore(kind).index('clientId').getAll(clientId));

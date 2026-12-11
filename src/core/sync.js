@@ -4,14 +4,18 @@
 // Злиття — за id: перемагає більший updatedAt (і для видалень — deleted:true теж запис).
 // Тому повторний імпорт того самого файлу нічого не змінює.
 //
-// state (знімок телефона) = { meta, clients, equipment, sessions, settings } — разом із видаленими.
+// state (знімок телефона) = { meta, clients, equipment, sessions, settings, measurements } — разом із видаленими.
+// measurements (заміри клієнта) у файлі може не бути: файли старіших версій програми читаються як були,
+// а старіша версія, відкривши новий файл, заміри просто пропускає (версія формату та сама).
 
 import { settingId, today } from './model.js';
+import { measurementId, isMeasurement } from './measure.js';
 
 export const FORMAT = 'trainer-log';
 export const VERSION = 1;
 export const KINDS = Object.freeze(['client-to-trainer', 'trainer-to-client', 'backup']);
-const ENTITY_KINDS = ['clients', 'equipment', 'sessions', 'settings'];
+const ENTITY_KINDS = ['clients', 'equipment', 'sessions', 'settings', 'measurements'];
+const OPTIONAL_KINDS = ['measurements'];
 export const BACKUP_DUE_DAYS = 14;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -20,7 +24,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const ofClient = (list, clientId) => (list || []).filter((x) => x.clientId === clientId);
 const findById = (list, id) => (list || []).find((x) => x.id === id) || null;
 
-/** Що тренер шле клієнту: картка, його сесії й налаштування (з видаленими), весь каталог. */
+/** Що тренер шле клієнту: картка, його сесії, налаштування й заміри (з видаленими), весь каталог. */
 export function selectForClient(state, clientId) {
   const client = findById(state.clients, clientId);
   return {
@@ -28,10 +32,11 @@ export function selectForClient(state, clientId) {
     equipment: [...(state.equipment || [])],
     sessions: ofClient(state.sessions, clientId),
     settings: ofClient(state.settings, clientId),
+    measurements: ofClient(state.measurements, clientId),
   };
 }
 
-/** Що клієнт шле тренеру: своя картка, сесії й налаштування (каталог тренер не переймає). */
+/** Що клієнт шле тренеру: своя картка, сесії, налаштування й заміри (каталог тренер не переймає). */
 export function selectForTrainer(state) {
   const clientId = state.meta && state.meta.clientId;
   const client = findById(state.clients, clientId);
@@ -40,6 +45,7 @@ export function selectForTrainer(state) {
     equipment: [],
     sessions: ofClient(state.sessions, clientId),
     settings: ofClient(state.settings, clientId),
+    measurements: ofClient(state.measurements, clientId),
   };
 }
 
@@ -54,7 +60,7 @@ export function selectBackup(state) {
 
 /**
  * kind: 'client-to-trainer' | 'trainer-to-client' | 'backup'
- * data = { clients, equipment, sessions, settings }; meta — метадані телефона-відправника.
+ * data = { clients, equipment, sessions, settings, measurements }; meta — метадані телефона-відправника.
  */
 export function buildPackage(kind, data, meta = {}, { now = Date.now() } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`Невідомий вид файлу: ${kind}`);
@@ -83,6 +89,7 @@ export function buildPackage(kind, data, meta = {}, { now = Date.now() } = {}) {
   pkg.equipment = data.equipment || [];
   pkg.sessions = data.sessions || [];
   pkg.settings = data.settings || [];
+  pkg.measurements = data.measurements || [];
   return pkg;
 }
 
@@ -142,6 +149,7 @@ const CHECKS = {
       : (Array.isArray(x.sets) && x.sets.every(checkSet))),
   settings: (x) => isId(x.clientId) && isId(x.equipmentId) && isId(x.exerciseId) && isId(x.adjustmentId)
     && x.id === settingId(x.clientId, x.exerciseId, x.adjustmentId),
+  measurements: (x) => isId(x.clientId) && isMeasurement(x),
 };
 
 /** Чи приймає телефон з роллю role файл виду kind (і роль копії). → null | 'текст помилки' */
@@ -200,6 +208,7 @@ export function parsePackage(text, opts = {}) {
   }
   for (const k of ENTITY_KINDS) {
     if (pkg[k] === undefined && k === 'clients' && pkg.kind !== 'backup') continue;
+    if (pkg[k] === undefined && OPTIONAL_KINDS.includes(k)) continue; // файл старішої версії
     if (!checkEntities(pkg[k], CHECKS[k])) return { ok: false, error: ERR_BROKEN };
   }
   if ('role' in opts) {
@@ -239,6 +248,7 @@ export function mergeEntities(local, incoming) {
 
 const remapSession = (s, toId) => ({ ...s, clientId: toId });
 const remapSetting = (s, toId) => ({ ...s, clientId: toId, id: settingId(toId, s.exerciseId, s.adjustmentId) });
+const remapMeasurement = (m, toId) => ({ ...m, clientId: toId, id: measurementId(toId, m.date) });
 
 const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'uk');
 const liveClient = (state, id) => {
@@ -302,7 +312,7 @@ const emptyCount = () => ({ added: 0, updated: 0, removed: 0 });
  *    якщо картка інша, ніж id у файлі, — записується alias. targetClientId === id з файлу — «Створити картку».
  *  - trainer-to-client / копія клієнта: телефон стає клієнтом з id з файлу; свої записи переносить туди.
  *  - backup: злиття всіх даних + роль, ім'я, aliases.
- * → { state: { clients[], equipment[], sessions[], settings[], meta: patch }, summary }
+ * → { state: { clients[], equipment[], sessions[], settings[], measurements[], meta: patch }, summary }
  *   Повертає лише змінене; повторний імпорт → порожні списки.
  */
 export function applyImport(pkg, state, { targetClientId = null, now = Date.now() } = {}) {
@@ -312,9 +322,13 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
 
   const work = {};
   for (const k of ENTITY_KINDS) work[k] = [...(state[k] || [])];
-  const changes = { clients: new Map(), equipment: new Map(), sessions: new Map(), settings: new Map() };
+  const changes = {};
+  const summary = {};
+  for (const k of ENTITY_KINDS) {
+    changes[k] = new Map();
+    summary[k] = emptyCount();
+  }
   const meta = {};
-  const summary = { clients: emptyCount(), equipment: emptyCount(), sessions: emptyCount(), settings: emptyCount() };
 
   const touch = (k, rec) => {
     const i = work[k].findIndex((x) => x.id === rec.id);
@@ -355,6 +369,8 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
     }
     merge('sessions', sessions);
     merge('settings', settings);
+    // id заміру теж перераховується під картку тренера (один замір на клієнта й дату).
+    merge('measurements', ofClient(pkg.measurements, fromId).map((m) => remapMeasurement(m, toId)));
   } else {
     const becomes = role || (pkg.kind === 'backup' ? pkg.meta.role : 'client');
     const toId = clientTargetOf(pkg);
@@ -369,6 +385,11 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
         for (const rec of r.changed) touch('settings', rec);
         if (!s.deleted) touch('settings', { ...s, deleted: true, updatedAt: Math.max(now, s.updatedAt + 1) });
       }
+      for (const m of ofClient(state.measurements, fromId)) {
+        const r = mergeEntities(work.measurements, [remapMeasurement(m, toId)]);
+        for (const rec of r.changed) touch('measurements', rec);
+        if (!m.deleted) touch('measurements', { ...m, deleted: true, updatedAt: Math.max(now, m.updatedAt + 1) });
+      }
       const old = findById(state.clients, fromId);
       if (old && !old.deleted) touch('clients', { ...old, deleted: true, updatedAt: Math.max(now, old.updatedAt + 1) });
       meta.aliases = { ...(state.meta.aliases || {}), [fromId]: toId };
@@ -380,11 +401,13 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
       merge('equipment', pkg.equipment);
       merge('sessions', ofClient(pkg.sessions, toId));
       merge('settings', ofClient(pkg.settings, toId));
+      merge('measurements', ofClient(pkg.measurements, toId));
     } else {
       merge('clients', pkg.clients);
       merge('equipment', pkg.equipment);
       merge('sessions', pkg.sessions);
       merge('settings', pkg.settings);
+      merge('measurements', pkg.measurements || []);
       const m = pkg.meta;
       const aliases = { ...(m.aliases || {}), ...(state.meta.aliases || {}), ...(meta.aliases || {}) };
       if (JSON.stringify(aliases) !== JSON.stringify(state.meta.aliases || {})) meta.aliases = aliases;
@@ -431,6 +454,7 @@ function plural(n, one, few, many) {
 const records = (n) => `${n} ${plural(n, 'запис', 'записи', 'записів')}`;
 const settingsWord = (n) => `${n} ${plural(n, 'налаштування', 'налаштування', 'налаштувань')}`;
 const machines = (n) => `${n} ${plural(n, 'тренажер', 'тренажери', 'тренажерів')}`;
+const measures = (n) => `${n} ${plural(n, 'замір', 'заміри', 'замірів')}`;
 
 /** «Додано 5 записів, оновлено 2 налаштування» | «Нового нічого». */
 export function summaryText(summary) {
@@ -445,6 +469,9 @@ export function summaryText(summary) {
   if (stn) parts.push(`оновлено ${settingsWord(stn)}`);
   const eqn = eq.added + eq.updated + eq.removed;
   if (eqn) parts.push(`оновлено ${machines(eqn)}`);
+  const ms = summary.measurements || emptyCount();
+  if (ms.added) parts.push(`додано ${measures(ms.added)}`);
+  if (ms.updated + ms.removed) parts.push(`оновлено ${measures(ms.updated + ms.removed)}`);
   if (!parts.length) return 'Нового нічого';
   const text = parts.join(', ');
   return text[0].toUpperCase() + text.slice(1);
