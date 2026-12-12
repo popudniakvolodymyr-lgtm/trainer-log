@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 30;
+const CACHE_VERSION = 31;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -37,6 +37,11 @@ const PRECACHE = [
   'images/schemes/cardio-bike.webp',
   'images/schemes/cardio-elliptical.webp',
   'images/schemes/cardio-treadmill.webp',
+  'images/schemes/crossover-b.webp',
+  'images/schemes/crossover-c.webp',
+  'images/schemes/crossover-d.webp',
+  'images/schemes/crossover-e.webp',
+  'images/schemes/crossover-frame.webp',
   'images/schemes/db-bench-curl.webp',
   'images/schemes/db-curl.webp',
   'images/schemes/db-fly.webp',

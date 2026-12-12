@@ -1658,6 +1658,33 @@ const crossChosen = (values) => {
   return Number.isInteger(v) && v >= 1 && v <= CROSS_N ? v : null;
 };
 
+// Студійні 3D-рендери кросовера (720×540, у координатах 360×270): права хромована рейка (railBottom — позиція 1,
+// railTop — позиція 23) і точка ручки в руках. Для вправ без рендера (a, f) лишається векторний малюнок.
+const CROSS_MEDIA = {
+  frame: { href: 'images/schemes/crossover-frame.webp', railTop: [249, 64], railBottom: [249, 214], handle: [236, 160] },
+  'eq-crossover-b': { href: 'images/schemes/crossover-b.webp', railTop: [249, 64], railBottom: [249, 214], handle: [228, 97] },
+  'eq-crossover-c': { href: 'images/schemes/crossover-c.webp', railTop: [249, 64], railBottom: [249, 214], handle: [183, 92] },
+  'eq-crossover-d': { href: 'images/schemes/crossover-d.webp', railTop: [249, 64], railBottom: [249, 214], handle: [229, 156] },
+  'eq-crossover-e': { href: 'images/schemes/crossover-e.webp', railTop: [249, 64], railBottom: [249, 214], handle: [220, 116] },
+};
+
+/** Точка на правій рейці для позиції k (1 — внизу, 23 — вгорі). */
+const crossRailPoint = (media, k) => {
+  const t = (k - 1) / (CROSS_N - 1);
+  return {
+    x: r1(media.railBottom[0] + (media.railTop[0] - media.railBottom[0]) * t),
+    y: r1(media.railBottom[1] + (media.railTop[1] - media.railBottom[1]) * t),
+  };
+};
+
+/** Індикатор каретки на рейці: темна планка; жовта окантовка — висоту вибрано клієнту. */
+const crossCarriageOverlay = (p, chosen) => el('g', { class: 'sc-carriage' },
+  el('rect', {
+    x: r1(p.x - 9), y: r1(p.y - 6), width: 18, height: 12, rx: 3,
+    fill: '#15191b', 'fill-opacity': chosen ? 0.85 : 0.45,
+    stroke: chosen ? CROSS_YELLOW : P3.metal, 'stroke-width': 1.6,
+  }));
+
 const crossoverModule = artModule({
   id: 'crossover',
   ADJUSTMENTS: ['height', 'handle'],
@@ -1665,9 +1692,24 @@ const crossoverModule = artModule({
   PICKERS: { height: crossHeightPicker, handle: handlePicker },
   USES: ['height'],
   build(exerciseId, mini, values) {
+    if (mini) return img(true, CROSS_MEDIA.frame.href, 'Кросовер');
+    const ex0 = Object.hasOwn(CROSS_EX, exerciseId || '') ? CROSS_EX[exerciseId] : null;
+    const media = ex0 ? CROSS_MEDIA[exerciseId] : CROSS_MEDIA.frame;
+    if (media) {
+      const pick = crossChosen(values);
+      const hp = crossRailPoint(media, pick ?? (ex0 ? ex0.height : CROSS_MID));
+      const label = ex0 ? `Кросовер — ${ex0.name}: ${ex0.how}` : 'Кросовер: дві стійки з вагою, блоки на рейках';
+      const base = imageArt(media.href, label);
+      const body = ex0 ? base : base.replace('<g class="sc-person">', '<g>');
+      const cut = body.lastIndexOf('</svg>');
+      return {
+        svg: `${body.slice(0, cut)}${crossCarriageOverlay(hp, pick !== null)}${body.slice(cut)}`,
+        markers: { height: hp, handle: { x: media.handle[0], y: media.handle[1] } },
+      };
+    }
     const S = scene3d({ yaw: 26, pitch: 20, mini });
     crossoverFrame(S);
-    const ex = Object.hasOwn(CROSS_EX, exerciseId || '') ? CROSS_EX[exerciseId] : null;
+    const ex = ex0;
     const chosen = crossChosen(values);
     if (!ex) {
       // без вправи — каретки посередині (або на вибраній висоті), D-ручки висять на тросах
