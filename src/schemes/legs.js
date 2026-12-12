@@ -1306,6 +1306,7 @@ function extPicker(which, value, adj) {
 const seatedCalf = artModule({
   id: 'seated-calf',
   label: 'Схема тренажера «Підйом на носки сидячи (ікри)»: носки на підніжці, подушки на колінах, диски спереду',
+  image: 'images/schemes/seated-calf.webp',
   view: [-36, 22],
   build(S) {
     // опорна рама: поздовжня балка і три поперечні лапи (ззаду, по центру, спереду)

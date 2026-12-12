@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 29;
+const CACHE_VERSION = 30;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -29,6 +29,7 @@ const PRECACHE = [
   'images/schemes/bb-row.webp',
   'images/schemes/bb-skull.webp',
   'images/schemes/bb-squat.webp',
+  'images/schemes/bb-upright-row.webp',
   'images/schemes/butterfly-a.webp',
   'images/schemes/butterfly-b.webp',
   'images/schemes/cable-curl.webp',
@@ -38,7 +39,16 @@ const PRECACHE = [
   'images/schemes/cardio-treadmill.webp',
   'images/schemes/db-bench-curl.webp',
   'images/schemes/db-curl.webp',
+  'images/schemes/db-fly.webp',
+  'images/schemes/db-front.webp',
+  'images/schemes/db-hammer.webp',
   'images/schemes/db-lateral.webp',
+  'images/schemes/db-lunge.webp',
+  'images/schemes/db-overhead.webp',
+  'images/schemes/db-press.webp',
+  'images/schemes/db-row.webp',
+  'images/schemes/db-seated-press.webp',
+  'images/schemes/db-squat.webp',
   'images/schemes/hack-squat.webp',
   'images/schemes/hip-abduction.webp',
   'images/schemes/hip-adduction.webp',
@@ -53,6 +63,7 @@ const PRECACHE = [
   'images/schemes/plate-chest-press.webp',
   'images/schemes/plate-shoulder-press.webp',
   'images/schemes/pullup-bar.webp',
+  'images/schemes/seated-calf.webp',
   'images/schemes/triceps-press.webp',
   'src/app.js',
   'src/share.js',

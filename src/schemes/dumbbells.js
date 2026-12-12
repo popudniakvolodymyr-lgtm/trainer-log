@@ -290,6 +290,15 @@ const DB_IMAGES = {
   'db-curl': 'images/schemes/db-curl.webp',
   'db-bench-curl': 'images/schemes/db-bench-curl.webp',
   'db-lateral': 'images/schemes/db-lateral.webp',
+  'db-hammer': 'images/schemes/db-hammer.webp',
+  'db-front': 'images/schemes/db-front.webp',
+  'db-press': 'images/schemes/db-press.webp',
+  'db-fly': 'images/schemes/db-fly.webp',
+  'db-seated-press': 'images/schemes/db-seated-press.webp',
+  'db-row': 'images/schemes/db-row.webp',
+  'db-overhead': 'images/schemes/db-overhead.webp',
+  'db-lunge': 'images/schemes/db-lunge.webp',
+  'db-squat': 'images/schemes/db-squat.webp',
 };
 
 export const DUMBBELLS = Object.entries(BUILD).map(([id, cfg]) => {
