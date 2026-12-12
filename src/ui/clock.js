@@ -193,8 +193,10 @@ function openClock() {
     fn(Date.now());
     changed();
   };
-  const big = (label, onclick, primary = true, id = null) => h('button', {
-    class: `btn btn-big${primary ? ' btn-primary' : ''}`, type: 'button', id, onclick,
+  // Кнопки панелі не з'являються й не зникають — лише вимикаються: панель притиснута до низу екрана,
+  // тож зміна її висоти на «Стоп» / «Продовжити» смикала б час і кнопки вгору-вниз.
+  const big = (label, onclick, primary = true, id = null, disabled = false) => h('button', {
+    class: `btn btn-big${primary ? ' btn-primary' : ''}`, type: 'button', id, onclick, disabled,
   }, label);
 
   function drawTimer(now) {
@@ -210,19 +212,18 @@ function openClock() {
       }, formatClock(sec * 1000))));
     const adjust = h('div', { class: 'clock-row' },
       h('button', {
-        class: 'btn', type: 'button', id: 'clock-minus',
+        class: 'btn', type: 'button', id: 'clock-minus', disabled: status === 'done',
         onclick: act((t) => { state.timer = timerAdjust(state.timer, -STEP_SECONDS, t); }),
       }, `− ${STEP_SECONDS} с`),
       h('button', {
-        class: 'btn', type: 'button', id: 'clock-plus',
+        class: 'btn', type: 'button', id: 'clock-plus', disabled: status === 'done',
         onclick: act((t) => { state.timer = timerAdjust(state.timer, STEP_SECONDS, t); }),
       }, `+ ${STEP_SECONDS} с`));
     const main = status === 'running'
       ? big('Пауза', act((t) => { state.timer = timerPause(state.timer, t); }), true, 'clock-main')
       : big(status === 'paused' ? 'Продовжити' : status === 'done' ? 'Ще раз' : 'Старт',
         act((t) => { state.timer = timerStart(state.timer, t); }), true, 'clock-main');
-    const reset = status === 'idle' ? null
-      : big('Скинути', act(() => { state.timer = timerReset(state.timer); }), false, 'clock-reset');
+    const reset = big('Скинути', act(() => { state.timer = timerReset(state.timer); }), false, 'clock-reset', status === 'idle');
     const auto = h('input', { type: 'checkbox', id: 'clock-auto', class: 'clock-check' });
     auto.checked = state.auto;
     auto.addEventListener('change', () => {
@@ -230,7 +231,7 @@ function openClock() {
       save();
     });
     return [
-      display, presets, status === 'done' ? null : adjust, main, reset,
+      display, presets, adjust, main, reset,
       h('label', { class: 'clock-auto', for: 'clock-auto' }, auto, h('span', null, 'Запускати після кожного підходу')),
       h('p', { class: 'muted clock-note' },
         'Сигнал пролунає, поки програма відкрита на екрані — під час відліку екран не гасне.'),
@@ -245,8 +246,7 @@ function openClock() {
     const main = running
       ? big('Стоп', act((t) => { state.stopwatch = stopwatchStop(state.stopwatch, t); }), true, 'clock-main')
       : big(elapsed > 0 ? 'Продовжити' : 'Старт', act((t) => { state.stopwatch = stopwatchStart(state.stopwatch, t); }), true, 'clock-main');
-    const reset = !running && elapsed > 0
-      ? big('Скинути', act(() => { state.stopwatch = newStopwatch(); }), false, 'clock-reset') : null;
+    const reset = big('Скинути', act(() => { state.stopwatch = newStopwatch(); }), false, 'clock-reset', !running && elapsed === 0);
     return [display, main, reset];
   }
 

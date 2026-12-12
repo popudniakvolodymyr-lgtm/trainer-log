@@ -19,7 +19,6 @@ import {
 } from './log-data.js';
 import { sendButton, backupBanner } from './exchange.js';
 import { equipmentIcon } from '../schemes/index.js';
-import { changeRoleButton } from './settings.js';
 import { todayView } from './today.js';
 import { calendarView } from './calendar.js';
 import { measuresView } from './measures.js';
@@ -216,8 +215,7 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
   const screen = h('div', { class: 'screen' },
     h('h1', null, client.name),
     tabsNav(client.id, tab, ctx.rerender),
-    content,
-    ctx.meta.role === 'client' ? h('div', { class: 'stack' }, changeRoleButton(ctx)) : null);
+    content);
   mount(container, screen);
   // Прокрутка застосовується один раз — при поверненні з тренажера.
   const y = view.scrollY;
@@ -287,8 +285,7 @@ export async function renderClient(container, ctx) {
     sendButton(ctx, client.id),
     search,
     body,
-    noMatch,
-    ctx.meta.role === 'client' ? h('div', { class: 'stack' }, changeRoleButton(ctx)) : null));
+    noMatch));
   if (saved && saved.eq) {
     // Після вставки в DOM: та сама кнопка — на тому ж місці екрана, хоч би «Останні» й подовшали.
     requestAnimationFrame(() => {
