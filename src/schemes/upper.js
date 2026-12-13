@@ -1659,13 +1659,15 @@ const crossChosen = (values) => {
 };
 
 // Студійні 3D-рендери кросовера (720×540, у координатах 360×270): права хромована рейка (railBottom — позиція 1,
-// railTop — позиція 23) і точка ручки в руках. Для вправ без рендера (a, f) лишається векторний малюнок.
+// railTop — позиція 23) і точка ручки в руках — усі 6 вправ + порожня рама для значка меню.
 const CROSS_MEDIA = {
   frame: { href: 'images/schemes/crossover-frame.webp', railTop: [249, 64], railBottom: [249, 214], handle: [236, 160] },
+  'eq-crossover-a': { href: 'images/schemes/crossover-a.webp', railTop: [249, 64], railBottom: [249, 214], handle: [219, 152] },
   'eq-crossover-b': { href: 'images/schemes/crossover-b.webp', railTop: [249, 64], railBottom: [249, 214], handle: [228, 97] },
   'eq-crossover-c': { href: 'images/schemes/crossover-c.webp', railTop: [249, 64], railBottom: [249, 214], handle: [183, 92] },
   'eq-crossover-d': { href: 'images/schemes/crossover-d.webp', railTop: [249, 64], railBottom: [249, 214], handle: [229, 156] },
   'eq-crossover-e': { href: 'images/schemes/crossover-e.webp', railTop: [249, 64], railBottom: [249, 214], handle: [220, 116] },
+  'eq-crossover-f': { href: 'images/schemes/crossover-f.webp', railTop: [249, 64], railBottom: [249, 214], handle: [190, 136] },
 };
 
 /** Точка на правій рейці для позиції k (1 — внизу, 23 — вгорі). */
