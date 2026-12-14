@@ -5,6 +5,7 @@
 //        putMany(kind, objs), remove(kind, id), snapshot(), replaceAll(snapshot), clearAll()
 // kind: 'clients' | 'equipment' | 'sessions' | 'settings' | 'measurements'
 
+import { settingEvents } from './core/revisions.js';
 import { uuid } from './core/model.js';
 import { upgradeEquipment, CATALOG_VERSION } from './core/catalog.js';
 
@@ -13,6 +14,7 @@ export const KINDS = Object.freeze(['clients', 'equipment', 'sessions', 'setting
 const BY_CLIENT = Object.freeze(['sessions', 'settings', 'measurements']);
 const META = 'meta';
 const META_KEY = 'meta';
+const UNDO = 'beforeImport';
 // 1 — клієнти, тренажери, сесії, налаштування; 2 — заміри клієнтів (measurements). Оновлення лише
 // додає відсутні сховища: наявні записи не чіпає.
 const DB_VERSION = 2;
@@ -109,6 +111,27 @@ export async function openStore({
     return meta;
   }
 
+  async function readState(tx) {
+    const meta = await req(tx.objectStore(META).get(META_KEY));
+    const out = { meta: { ...DEFAULT_META(), ...meta } };
+    for (const kind of KINDS) out[kind] = await req(tx.objectStore(kind).getAll());
+    return out;
+  }
+
+  // Знімок зберігається під окремим ключем. Файли обміну й копії його не містять.
+  async function atomic(fn) {
+    const tx = db.transaction([META, ...KINDS], 'readwrite');
+    const committed = done(tx);
+    try {
+      await fn(tx, tx.objectStore(META));
+      await committed;
+    } catch (err) {
+      try { tx.abort(); } catch { /* уже перервано */ }
+      await committed.catch(() => {});
+      throw err;
+    }
+  }
+
   const store = {
     db,
 
@@ -160,6 +183,12 @@ export async function openStore({
       if (!rec.id) rec.id = uuid();
       if (!keepUpdatedAt || typeof rec.updatedAt !== 'number') rec.updatedAt = Date.now();
       const tx = db.transaction(kind, 'readwrite');
+      if (kind === 'settings' && !keepUpdatedAt) {
+        const prev = await req(tx.objectStore(kind).get(rec.id));
+        rec.updatedAt = Math.max(rec.updatedAt, (prev?.updatedAt || 0) + 1);
+        rec.history = [...settingEvents(prev), { updatedAt: rec.updatedAt,
+          value: rec.deleted ? null : rec.value ?? null, by: rec.by || null }];
+      }
       tx.objectStore(kind).put(rec);
       await done(tx);
       return rec;
@@ -191,11 +220,46 @@ export async function openStore({
 
     /** Усі дані телефона, разом із видаленими. */
     async snapshot() {
-      const tx = db.transaction([META, ...KINDS], 'readonly');
-      const meta = await req(tx.objectStore(META).get(META_KEY));
-      const out = { meta: meta ? { ...DEFAULT_META(), ...meta } : DEFAULT_META() };
-      for (const kind of KINDS) out[kind] = await req(tx.objectStore(kind).getAll());
-      return out;
+      return readState(db.transaction([META, ...KINDS], 'readonly'));
+    },
+
+    async lastImport() {
+      const point = await req(db.transaction(META).objectStore(META).get(UNDO));
+      return point?.at ?? null;
+    },
+
+    async undoImport(at) {
+      await atomic(async (tx, meta) => {
+        const point = await req(meta.get(UNDO));
+        if (!point || point.at !== at) throw new Error('Знімок змінився. Відкрийте налаштування знову.');
+        for (const k of KINDS) {
+          const os = tx.objectStore(k);
+          os.clear();
+          for (const row of point.before[k]) os.put(row);
+        }
+        meta.put(point.before.meta, META_KEY);
+        meta.delete(UNDO);
+      });
+    },
+
+    async importChanges(changes, expected) {
+      await atomic(async (tx, meta) => {
+        const before = await readState(tx);
+        if (JSON.stringify(before) !== JSON.stringify(expected)) {
+          throw new Error('Під час перегляду дані змінилися. Відкрийте файл повторно.');
+        }
+        const previous = await req(meta.get(UNDO));
+        meta.put({ at: Math.max(Date.now(), (previous?.at || 0) + 1), before }, UNDO);
+        meta.put({ ...before.meta, ...changes.meta, deviceId: before.meta.deviceId }, META_KEY);
+        for (const k of KINDS) {
+          const os = tx.objectStore(k);
+          for (const row of changes[k] || []) os.put(row);
+        }
+        if (changes.equipment?.length) {
+          const next = await readState(tx);
+          for (const row of upgradeEquipment(next.equipment, next)) tx.objectStore('equipment').put(row);
+        }
+      });
     },
 
     /** Замінює всі дані знімком (відновлення з копії). deviceId телефона зберігається. */
@@ -203,6 +267,7 @@ export async function openStore({
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
       const meta = { ...DEFAULT_META(), ...(snap.meta || {}), deviceId: cur.deviceId };
+      tx.objectStore(META).delete(UNDO);
       tx.objectStore(META).put(meta, META_KEY);
       for (const kind of KINDS) {
         const os = tx.objectStore(kind);
@@ -221,6 +286,7 @@ export async function openStore({
     async clearAll() {
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
+      tx.objectStore(META).delete(UNDO);
       tx.objectStore(META).put({ ...DEFAULT_META(), deviceId: cur.deviceId }, META_KEY);
       for (const kind of KINDS) tx.objectStore(kind).clear();
       await done(tx);
@@ -228,7 +294,7 @@ export async function openStore({
     },
 
     /**
-     * Імпорт: записує змінене однією транзакцією (або все, або нічого).
+     * Локальні зміни порядку або видалення картки. Для файлів використовувати importChanges.
      * changes = { clients?, equipment?, sessions?, settings?: записи як є (updatedAt не чіпає), meta?: patch }
      */
     async applyChanges(changes) {

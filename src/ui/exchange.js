@@ -11,6 +11,7 @@ import {
   buildPackage, parsePackage, planImport, applyImport, selectForClient, selectForTrainer, selectBackup,
   backupDue, summaryText, exchangeFileName,
 } from '../core/sync.js';
+import { tracked } from '../core/revisions.js';
 import { formatDate, today } from '../core/model.js';
 
 const homeFor = (meta) => {
@@ -143,6 +144,44 @@ const KIND_TEXT = {
   exchange: 'Це файл обміну, а не резервна копія — відкрийте його кнопкою «Відкрити файл».',
 };
 
+function previewLines(state, changes) {
+  const labels = { clients: 'Картки', sessions: 'Записи вправ', settings: 'Налаштування',
+    equipment: 'Тренажери', measurements: 'Заміри' };
+  const lines = [];
+  const describe = (label, counts) => {
+    const parts = ['додати', 'змінити', 'видалити']
+      .flatMap((word, i) => counts[i] ? [word + ' ' + counts[i]] : []);
+    if (parts.length) lines.push(label + ' — ' + parts.join(', '));
+  };
+  function sets(row) {
+    if (!row || row.deleted) return new Map();
+    return new Map(tracked(row).setMeta.map((m, i) => [m.id, JSON.stringify(row.sets[i])]));
+  }
+  for (const [kind, label] of Object.entries(labels)) {
+    if (!changes[kind].length) continue;
+    const current = new Map(state[kind].map(r => [r.id, r]));
+    const counts = [0, 0, 0], setCounts = [0, 0, 0];
+    for (const row of changes[kind]) {
+      const old = current.get(row.id);
+      if (row.deleted) { if (old && !old.deleted) counts[2]++; }
+      else if (!old || old.deleted) counts[0]++;
+      else counts[1]++;
+      if (kind !== 'sessions') continue;
+      const before = sets(old), after = sets(row);
+      for (const [id, text] of after) {
+        if (!before.has(id)) setCounts[0]++;
+        else if (before.get(id) !== text) setCounts[1]++;
+      }
+      for (const id of before.keys()) if (!after.has(id)) setCounts[2]++;
+    }
+    describe(label, counts);
+    describe('Підходи', setCounts);
+    if (!counts.some(Boolean)) lines.push(label + ' — оновити позначки видалення');
+  }
+  if (Object.keys(changes.meta).length) lines.push('Оновляться дані профілю телефона.');
+  return lines;
+}
+
 /**
  * Відкрити файл обміну або копію.
  * opts.expect — які види приймає ця кнопка: ['client-to-trainer'] | ['trainer-to-client'] | ['backup'].
@@ -185,23 +224,22 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
       if (!choice) return;
       opts.targetClientId = choice === 'new' ? pkg.client.id : choice;
     }
-    if (plan.adopt) {
-      const ok = await confirmDialog(
-        `Файл від тренера для картки «${plan.clientName}». Ваші записи з картки «${plan.fromName}» перейдуть у неї — нічого не загубиться. Продовжити?`,
-        { ok: 'Продовжити' });
-      if (!ok) return;
+    const { state: changes, summary } = applyImport(pkg, state, opts);
+    const lines = previewLines(state, changes);
+    if (lines.length) {
+      const targetId = opts.targetClientId || plan.targetClientId;
+      const name = state.clients.find(c => c.id === targetId)?.name || plan.clientName;
+      const details = [
+        (pkg.kind === 'backup' ? 'Копія' : 'Файл') + ' від ' + formatDate(today(new Date(pkg.createdAt)))
+          + (name ? ' · ' + name : ''),
+        plan.adopt && ('Записи з картки «' + plan.fromName + '» перейдуть у «' + name + '».'),
+        pkg.version === 1 && 'Стара копія. Новіші записи в ній замінять відповідні вправи за день цілком.',
+        ...lines,
+        'У налаштуваннях можна буде скасувати цей імпорт. Він замінить попередню точку відновлення.',
+      ].filter(Boolean).join('\n');
+      if (!await confirmDialog(details, { ok: pkg.kind === 'backup' ? 'Відновити' : 'Імпортувати' })) return;
+      await ctx.store.importChanges(changes, state);
     }
-    if (pkg.kind === 'backup' && meta.role) {
-      const ok = await confirmDialog(
-        `Копія від ${formatDate(today(new Date(pkg.createdAt)))}. Її дані об'єднаються з даними цього телефона: новіші зміни й видалення з копії замінять поточні. Продовжити?`,
-        { ok: 'Відновити' });
-      if (!ok) return;
-    }
-
-    // Знімок ще раз — раптом дані змінилися, поки відкрито питання.
-    const fresh = await ctx.store.snapshot();
-    const { state: changes, summary } = applyImport(pkg, fresh, opts);
-    await ctx.store.applyChanges(changes);
 
     const after = await ctx.store.getMeta();
     const msg = summaryText(summary);

@@ -1,18 +1,13 @@
 // Файл обміну тренер ↔ клієнт і резервна копія: формат, перевірка, злиття.
 // Чистий модуль: без DOM, IndexedDB, window, navigator.
 //
-// Злиття — за id: перемагає більший updatedAt (і для видалень — deleted:true теж запис).
-// Тому повторний імпорт того самого файлу нічого не змінює.
-//
-// state (знімок телефона) = { meta, clients, equipment, sessions, settings, measurements } — разом із видаленими.
-// measurements (заміри клієнта) у файлі може не бути: файли старіших версій програми читаються як були,
-// а старіша версія, відкривши новий файл, заміри просто пропускає (версія формату та сама).
-
+// Формат 2: ревізії підходів і журнал регулювань. Старі копії можна відновити.
+import { mergeSession, mergeSetting, tracked } from './revisions.js';
 import { settingId, today } from './model.js';
 import { measurementId, isMeasurement } from './measure.js';
 
 export const FORMAT = 'trainer-log';
-export const VERSION = 1;
+export const VERSION = 2;
 export const KINDS = Object.freeze(['client-to-trainer', 'trainer-to-client', 'backup']);
 const ENTITY_KINDS = ['clients', 'equipment', 'sessions', 'settings', 'measurements'];
 const OPTIONAL_KINDS = ['measurements'];
@@ -87,7 +82,7 @@ export function buildPackage(kind, data, meta = {}, { now = Date.now() } = {}) {
     pkg.clients = [client];
   }
   pkg.equipment = data.equipment || [];
-  pkg.sessions = data.sessions || [];
+  pkg.sessions = (data.sessions || []).map(tracked);
   pkg.settings = data.settings || [];
   pkg.measurements = data.measurements || [];
   return pkg;
@@ -138,6 +133,14 @@ const checkSet = (s) => {
   return true;
 };
 
+function validRevisions(s) {
+  if (!Array.isArray(s.setMeta) || !Array.isArray(s.removedSets)
+    || s.setMeta.length !== s.sets?.length || (s.deleted && s.setMeta.length)) return false;
+  const stamps = [...s.setMeta, ...s.removedSets];
+  return stamps.every(m => isObj(m) && isId(m.id) && isNum(m.updatedAt) && isNum(m.createdAt))
+    && new Set(stamps.map(m => m.id)).size === stamps.length;
+}
+
 const CHECKS = {
   clients: (x) => isId(x.id) && (x.deleted || typeof x.name === 'string'),
   equipment: (x) => isId(x.id) && (x.deleted || (typeof x.name === 'string' && Array.isArray(x.exercises)))
@@ -148,6 +151,9 @@ const CHECKS = {
     && (x.deleted ? (x.sets === undefined || (Array.isArray(x.sets) && x.sets.every(checkSet)))
       : (Array.isArray(x.sets) && x.sets.every(checkSet))),
   settings: (x) => isId(x.clientId) && isId(x.equipmentId) && isId(x.exerciseId) && isId(x.adjustmentId)
+    && (x.value == null || isNum(x.value) || isStr(x.value))
+    && (x.history === undefined || (Array.isArray(x.history) && x.history.every(e => isObj(e)
+      && isNum(e.updatedAt) && (e.value == null || isNum(e.value) || isStr(e.value)) && (e.by == null || isStr(e.by)))))
     && x.id === settingId(x.clientId, x.exerciseId, x.adjustmentId),
   measurements: (x) => isId(x.clientId) && isMeasurement(x),
 };
@@ -209,8 +215,12 @@ export function parsePackage(text, opts = {}) {
   for (const k of ENTITY_KINDS) {
     if (pkg[k] === undefined && k === 'clients' && pkg.kind !== 'backup') continue;
     if (pkg[k] === undefined && OPTIONAL_KINDS.includes(k)) continue; // файл старішої версії
-    if (!checkEntities(pkg[k], CHECKS[k])) return { ok: false, error: ERR_BROKEN };
+    if (!checkEntities(pkg[k], CHECKS[k]) || new Set(pkg[k].map(r => r.id)).size !== pkg[k].length) return { ok: false, error: ERR_BROKEN };
   }
+  if (pkg.version === 1) {
+    if (pkg.kind !== 'backup') return { ok: false, error: 'Старий формат обміну. Оновіть програму на обох телефонах і створіть файл ще раз.' };
+    for (const s of pkg.sessions) { delete s.setMeta; delete s.removedSets; }
+  } else if (!pkg.sessions.every(validRevisions)) return { ok: false, error: ERR_BROKEN };
   if ('role' in opts) {
     const error = directionError(pkg, opts.role ?? null);
     if (error) return { ok: false, error };
@@ -221,19 +231,23 @@ export function parsePackage(text, opts = {}) {
 // --- злиття ---------------------------------------------------------------------
 
 /**
- * Злиття за id: перемагає більший updatedAt; при рівному — лишається локальне.
+ * Злиття за id. Для підходів та історії передається combine, решта порівнюється за updatedAt.
  * → { merged[], changed[] (що записати), added, updated, removed }
  *   added — нові живі записи; removed — живі, що стали видаленими; updated — інші зміни.
  */
-export function mergeEntities(local, incoming) {
+export function mergeEntities(local, incoming, combine = null) {
   const map = new Map((local || []).map((x) => [x.id, x]));
   const changed = new Map();
   let added = 0;
   let updated = 0;
   let removed = 0;
-  for (const inc of incoming || []) {
+  for (let inc of incoming || []) {
     const cur = map.get(inc.id);
-    if (cur && !((inc.updatedAt || 0) > (cur.updatedAt || 0))) continue;
+    if (cur && combine) {
+      inc = combine(cur, inc);
+      const base = combine === mergeSession ? tracked(cur) : cur;
+      if (JSON.stringify(base) === JSON.stringify(inc)) continue;
+    } else if (cur && !((inc.updatedAt || 0) > (cur.updatedAt || 0))) continue;
     if (!cur) {
       if (!inc.deleted) added++;
     } else if (inc.deleted && !cur.deleted) removed++;
@@ -335,8 +349,9 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
     if (i >= 0) work[k][i] = rec; else work[k].push(rec);
     changes[k].set(rec.id, rec);
   };
+  const combine = { sessions: pkg.version === 1 ? null : mergeSession, settings: mergeSetting };
   const merge = (k, incoming, count = true) => {
-    const r = mergeEntities(work[k], incoming);
+    const r = mergeEntities(work[k], incoming, combine[k]);
     for (const rec of r.changed) touch(k, rec);
     if (count) {
       summary[k].added += r.added;
@@ -381,7 +396,7 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
       for (const s of ofClient(state.sessions, fromId)) touch('sessions', remapSession(s, toId));
       for (const s of ofClient(state.settings, fromId)) {
         const moved = remapSetting(s, toId);
-        const r = mergeEntities(work.settings, [moved]);
+        const r = mergeEntities(work.settings, [moved], mergeSetting);
         for (const rec of r.changed) touch('settings', rec);
         if (!s.deleted) touch('settings', { ...s, deleted: true, updatedAt: Math.max(now, s.updatedAt + 1) });
       }

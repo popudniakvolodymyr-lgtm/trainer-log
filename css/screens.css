@@ -235,10 +235,14 @@
   color: var(--primary-text);
   box-shadow: 0 2px 8px var(--primary-glow);
 }
-/* чотири вкладки картки: назви цілими на вузькому телефоні */
-.client-tabs { gap: 3px; }
-.client-tabs .client-tab { padding: 8px 2px; font-size: 0.9rem; min-width: 0; }
-@media (max-width: 359px) { .client-tabs .client-tab { font-size: 0.8rem; } }
+/* П’ять вкладок картки: назви цілими на вузькому телефоні */
+.client-tabs { display: grid; grid-template-columns: repeat(5, auto); gap: 3px; }
+.client-tabs .client-tab { padding: 7px 1px; font-size: .875rem; min-width: 0; }
+@media (max-width: 374px) {
+  .client-tabs { grid-template-columns: repeat(6, 1fr); }
+  .client-tabs .client-tab { grid-column: span 2; min-height: 42px; }
+  .client-tabs .client-tab:nth-child(n+4) { grid-column: span 3; }
+}
 .day-list { list-style: none; margin: 0; padding: 0; }
 .day-row {
   display: flex; flex-direction: column; gap: 10px;
@@ -346,3 +350,58 @@
 .measure-label { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
 .measure-input { width: 100%; min-width: 0; }
 .measure-field .field-error { min-height: 0; font-size: 0.85rem; }
+
+/* Карта навантаження */
+.muscle-map {
+  --idle: #c0cdc9; --base: #e1e9e6; --edge: #b3c3bd;
+  --low: #58b5ed; --medium: #30b78d; --high: #f1ca44; --peak: #f48943;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+  .muscle-map { --idle: #53665f; --base: #34463f; --edge: #61736c; }
+}
+.mm-0 { --tone: var(--idle); }
+.mm-1 { --tone: var(--low); }
+.mm-2 { --tone: var(--medium); }
+.mm-3 { --tone: var(--high); }
+.mm-4 { --tone: var(--peak); }
+.mm-period { display: flex; gap: 6px; margin-top: 12px; }
+.mm-period button, .mm-date input {
+  border: 1px solid var(--line-strong); border-radius: 12px; min-height: 44px;
+  font: 600 .9rem system-ui; color: var(--text); background: var(--surface); cursor: pointer;
+}
+.mm-period button { flex: 1; padding: 0 2px; }
+.mm-period button[aria-pressed=true] { background: var(--primary); color: var(--primary-text); border-color: transparent; }
+.mm-date, .mm-total { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.mm-date { font-size: .9rem; color: var(--muted); margin: 8px 0 12px; }
+.mm-date input { padding: 6px 10px; }
+.mm-total strong { font-size: 1.15rem; letter-spacing: -.03em; }
+.mm-total span, .mm-card p { font-size: .82rem; color: var(--muted); }
+.mm-total h2 { margin: 0; }
+.mm-card { padding: 14px; margin-bottom: 20px; }
+.mm-figures { display: flex; gap: 8px; margin: 12px 0; background: radial-gradient(ellipse, var(--primary-soft), transparent 73%); }
+.mm-figure { flex: 1; text-align: center; font-size: .79rem; font-weight: 600; color: var(--muted); }
+.mm-figure svg { display: block; width: 100%; max-height: 365px; margin: 0 auto 6px; }
+
+.mm-body { fill: var(--base); stroke: var(--edge); stroke-width: 1; }
+.mm-relief { fill: var(--edge); opacity: .56; }
+.mm-zone { fill: var(--tone); stroke: var(--surface); stroke-width: 1.25; stroke-linejoin: round; cursor: pointer; }
+.mm-zone:active, .mm-zone:hover { stroke: var(--text); }
+.mm-legend { display: flex; gap: 4px; text-align: center; font-size: .84rem; font-weight: 600; }
+.mm-legend span { flex: 1; }
+.mm-legend span::before { display: block; content: ''; height: 7px; border-radius: 6px; background: var(--tone); margin-bottom: 4px; }
+.mm-card p { margin: 10px 0 0; text-align: center; }
+.mm-list { margin: 10px 0; padding: 0 14px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.mm-row {
+  display: flex; width: 100%; min-height: 48px; align-items: center; gap: 12px;
+  font: 500 .95rem system-ui; background: transparent; border: 0; text-align: left;
+  color: var(--muted); padding: 10px 0; text-decoration: none; cursor: pointer;
+}
+.mm-row + .mm-row { border-top: 1px solid var(--line); }
+.mm-row span { flex: 1; overflow-wrap: anywhere; color: var(--text); }
+.mm-row strong { color: var(--text); font-size: 1rem; }
+.mm-row i { width: 12px; height: 12px; background: var(--tone); border-radius: 50%; }
+.mm-row small { display: block; margin-top: 4px; }
+.mm-details h2 { font-size: 1.6rem; margin: 6px 0; }
+.mm-details p, .muscle-map details { font-size: .92rem; color: var(--muted); }
+.muscle-map summary { cursor: pointer; padding: 14px 0; color: var(--primary); font-weight: 600; }

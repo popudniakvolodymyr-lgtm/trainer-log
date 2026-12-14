@@ -254,7 +254,7 @@ a { color: var(--primary); }
   padding: 20px;
   box-shadow: var(--shadow-md);
 }
-.dialog-text { font-size: 1.08rem; margin: 0 0 18px; line-height: 1.45; }
+.dialog-text { white-space: pre-line; overflow-wrap: anywhere; max-height: 56vh; overflow-y: auto; font-size: 1.08rem; margin: 0 0 18px; line-height: 1.45; }
 .dialog-actions { display: flex; gap: var(--gap); }
 .dialog-actions .btn { flex: 1; }
 

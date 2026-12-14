@@ -4,7 +4,7 @@
 // Кнопка тренажера — значок (equipmentIcon) + назва. Перед переходом на тренажер прокрутка й
 // пошуковий запит пишуться в history.state цього кроку ({menu:{scrollY, query}}): «назад» на
 // меню їх відновлює (Q6); render повертає { scrollY } — app.js прокручує після вставки.
-// Вгорі чотири вкладки: «Тренажери» (меню), «Сьогодні», «Календар», «Заміри». Вкладка, стан календаря
+// Вгорі п’ять вкладок: «Тренажери» (меню), «Сьогодні», «Календар», «Заміри», «М’язи». Вкладка, стан календаря
 // й показник графіка замірів живуть у
 // history.state.view ({clientId, tab, month, day, metric, scrollY}): перемикання — replaceState, без нових кроків
 // історії, тож «назад» з тренажера повертає на ту саму вкладку й місце.
@@ -21,10 +21,11 @@ import { sendButton, backupBanner } from './exchange.js';
 import { equipmentIcon } from '../schemes/index.js';
 import { todayView } from './today.js';
 import { calendarView } from './calendar.js';
+import { musclesView } from './muscles.js';
 import { measuresView } from './measures.js';
 
 const RECENT_LIMIT = 6;
-const TABS = [['menu', 'Тренажери'], ['today', 'Сьогодні'], ['calendar', 'Календар'], ['measures', 'Заміри']];
+const TABS = [['menu', 'Тренажери'], ['today', 'Сьогодні'], ['calendar', 'Календар'], ['measures', 'Заміри'], ['muscles', 'М’язи']];
 
 const eqHref = (clientId, equipmentId, date = null) =>
   `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(equipmentId)}${date ? `?date=${date}` : ''}`;
@@ -204,7 +205,9 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
     ctx.rerender();
   };
   const common = { clientId: client.id, sessions, equipment, todayStr: today(), onLeave: leave, onReorder: reorder };
-  const content = tab === 'measures'
+  const content = tab === 'muscles'
+    ? musclesView({ ...common, view, navigate: ctx.navigate, onView: patch => patchView(client.id, patch) })
+    : tab === 'measures'
     ? await measuresTab(ctx, client, view)
     : tab === 'today'
     ? todayView(common)

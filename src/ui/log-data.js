@@ -1,7 +1,8 @@
 // Операції журналу над сховищем: сесії, підходи, налаштування, каскадне видалення клієнта.
-// Без DOM. Одна сесія = клієнт + вправа + дата; нові підходи дня додаються до неї.
+// Без DOM. На екрані одна група на клієнта, вправу та дату. У базі можуть бути сесії з кількох телефонів.
 
 import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
+import { changeSet, dropSession, tracked } from '../core/revisions.js';
 import { measurementId } from '../core/measure.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
@@ -15,10 +16,21 @@ async function forClient(store, kind, clientId, opts) {
 /** Живі сесії клієнта (за вправою або тренажером), від старих до нових. */
 export async function listSessions(store, clientId, { exerciseId = null, equipmentId = null } = {}) {
   const all = await forClient(store, 'sessions', clientId);
-  return all
+  const groups = new Map();
+  const rows = all
     .filter((s) => (!exerciseId || s.exerciseId === exerciseId)
       && (!equipmentId || s.equipmentId === equipmentId))
-    .sort(byDate);
+    .sort((a, b) => sessionOrder(a) - sessionOrder(b) || a.id.localeCompare(b.id));
+  // Групуємо лише для показу. Кожна правка йде до вихідної сесії.
+  for (const row of rows) {
+    const key = [row.date, row.equipmentId, row.exerciseId].join('|');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.values()].map(parts => parts.length === 1 ? parts[0] : {
+    ...parts[0], parts, sets: parts.flatMap(p => p.sets),
+    updatedAt: Math.max(...parts.map(p => p.updatedAt || 0)),
+  }).sort(byDate);
 }
 
 /**
@@ -83,10 +95,11 @@ export async function reorderDay(store, sessions, from, to) {
   const moved = moveInDay(sessions, from, to);
   if (!moved.length) return 0;
   const now = Date.now();
-  const fresh = (await Promise.all(moved.map(async (m) => {
+  const parts = moved.flatMap(m => (m.parts || [m]).map(p => ({ ...p, createdAt: m.createdAt })));
+  const fresh = (await Promise.all(parts.map(async (m) => {
     const cur = typeof store.get === 'function' ? await store.get('sessions', m.id) : m;
     if (!cur || cur.deleted) return null;
-    return { ...cur, createdAt: m.createdAt, updatedAt: Math.max(now, (cur.updatedAt || 0) + 1) };
+    return { ...tracked(cur), createdAt: m.createdAt, updatedAt: Math.max(now, (cur.updatedAt || 0) + 1) };
   }))).filter(Boolean);
   if (typeof store.applyChanges === 'function') await store.applyChanges({ sessions: fresh });
   else for (const s of fresh) await store.put('sessions', s);
@@ -96,32 +109,29 @@ export async function reorderDay(store, sessions, from, to) {
 /** Додає підхід у сесію дня date (за замовчуванням сьогодні) (створює або «оживляє» видалену). → сесія */
 export async function addSet(store, { clientId, equipmentId, exerciseId, set, date = today() }) {
   const all = await forClient(store, 'sessions', clientId, { withDeleted: true });
-  const found = all.find((s) => s.exerciseId === exerciseId && s.date === date);
-  if (found) {
-    const { deleted, ...rest } = found;
-    // «Оживлена» сесія — вправу записують заново: вона стає в кінець дня.
-    return store.put('sessions', {
-      ...rest, equipmentId,
-      createdAt: deleted ? Date.now() : createdAtOf(found),
-      sets: deleted ? [set] : [...found.sets, set],
-    });
+  const rows = all.filter(s => s.exerciseId === exerciseId && s.equipmentId === equipmentId && s.date === date)
+    .sort((a, b) => sessionOrder(a) - sessionOrder(b) || a.id.localeCompare(b.id));
+  const found = rows.reverse().find(s => !s.deleted) || rows[0];
+  const source = found || { id: uuid(), clientId, equipmentId, exerciseId, date, createdAt: Date.now(), sets: [] };
+  return store.put('sessions', changeSet(source, null, set), { keepUpdatedAt: true });
+}
+
+async function saveSet(store, session, index, set) {
+  for (const part of session.parts || [session]) {
+    if (index < part.sets.length) {
+      const fresh = store.get ? await store.get('sessions', part.id) : part;
+      const id = tracked(part).setMeta[index]?.id;
+      const pos = fresh ? tracked(fresh).setMeta.findIndex(m => m.id === id) : -1;
+      if (pos < 0) break;
+      return store.put('sessions', changeSet(fresh, pos, set), { keepUpdatedAt: true });
+    }
+    index -= part.sets.length;
   }
-  return store.put('sessions', { id: uuid(), clientId, equipmentId, exerciseId, date, createdAt: Date.now(), sets: [set] });
+  throw new Error('Підхід уже змінено. Відкрийте вправу знову.');
 }
 
-/** Замінює підхід з номером index. */
-export async function updateSet(store, session, index, set) {
-  const sets = session.sets.map((s, i) => (i === index ? set : s));
-  return store.put('sessions', { ...session, createdAt: createdAtOf(session), sets });
-}
-
-/** Прибирає підхід; якщо він останній — м'яко видаляє всю сесію. */
-export async function deleteSet(store, session, index) {
-  if (session.sets.length <= 1) return store.remove('sessions', session.id);
-  return store.put('sessions', {
-    ...session, createdAt: createdAtOf(session), sets: session.sets.filter((_, i) => i !== index),
-  });
-}
+export const updateSet = (store, session, index, set) => saveSet(store, session, index, set);
+export const deleteSet = (store, session, index) => saveSet(store, session, index, null);
 
 /** Значення регулювань клієнта для вправи: {[adjustmentId]: value}. */
 export async function settingValues(store, clientId, exerciseId) {
@@ -221,7 +231,7 @@ export async function deleteClient(store, clientId) {
     const tomb = (rec) => ({ ...rec, deleted: true, updatedAt: Math.max(now, (rec.updatedAt || 0) + 1) });
     await store.applyChanges({
       clients: client && !client.deleted ? [tomb(client)] : [],
-      sessions: sessions.map(tomb),
+      sessions: sessions.map(s => dropSession(s, tomb(s).updatedAt)),
       settings: settings.map(tomb),
       measurements: measurements.map(tomb),
     });

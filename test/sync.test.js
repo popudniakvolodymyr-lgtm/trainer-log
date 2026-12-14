@@ -396,7 +396,11 @@ test('відновлення з копії на чистому телефоні 
   assert.deepEqual(s.meta.aliases, { 'self-1': 'L1' });
   assert.equal(s.meta.deviceId, 'dev-null', 'deviceId телефона лишається');
   const sort = (l) => [...l].sort((a, b) => (a.id < b.id ? -1 : 1));
-  for (const kind of ['clients', 'equipment', 'sessions', 'settings']) assert.deepEqual(sort(s[kind]), sort(t[kind]), kind);
+  for (const kind of ['clients', 'equipment', 'sessions', 'settings']) {
+    const expected = kind === 'sessions' ? JSON.parse(text).sessions : t[kind];
+    assert.deepEqual(sort(s[kind]), sort(expected), kind);
+  }
+  assert.deepEqual(s.sessions[0].sets, t.sessions[0].sets);
   assert.ok(s.meta.lastBackupAt > 0);
   assert.equal(summaryText(importText(s, text).summary), 'Нового нічого');
 });

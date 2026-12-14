@@ -156,6 +156,19 @@ export async function renderSettings(container, ctx) {
       () => openFile(ctx, { expect: ['client-to-trainer'], title: 'Файл від клієнта' }), true),
     h('p', { class: 'muted' }, 'Щоб надіслати клієнту його записи, відкрийте його картку → «Надіслати клієнту».')];
   const banner = await backupBanner(ctx);
+  const point = await store.lastImport();
+  const undo = point && action('undo-import', 'Скасувати останній імпорт', async () => {
+    const ok = await confirmDialog(
+      'Повернути всі дані телефона до стану перед імпортом ' + new Date(point).toLocaleString('uk-UA')
+      + '? Усі пізніші зміни на цьому телефоні також зникнуть. Спершу можна зберегти копію.',
+      { ok: 'Повернути', danger: true });
+    if (!ok) return;
+    try {
+      await store.undoImport(point);
+      toast('Відновлено стан до імпорту');
+      ctx.navigate('#/start');
+    } catch (err) { toast(err.message || 'Не вдалося скасувати імпорт'); }
+  });
 
   const equipmentBlock = role === 'trainer'
     ? h('section', { class: 'card', id: 'settings-equipment' },
@@ -177,6 +190,7 @@ export async function renderSettings(container, ctx) {
         h('div', { class: 'stack', id: 'exchange-actions' }, exchange),
         banner,
         h('div', { class: 'stack', id: 'backup-actions' },
+          undo,
           action('save-backup', 'Зберегти копію', () => saveBackup(ctx)),
           action('restore-backup', 'Відновити з копії',
             () => openFile(ctx, { expect: ['backup'], title: 'Відновити з копії' }))),

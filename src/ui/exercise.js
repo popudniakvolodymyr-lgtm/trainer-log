@@ -4,17 +4,55 @@
 // app.js): запис на цей день з «Календаря»; форма нового підходу відкривається вже з цією датою.
 // Після запису, правки й видалення підходу екран перемальовується на тій самій прокрутці.
 
-import { h, mount, toast, confirmDialog } from './dom.js';
+import { h, mount, toast, sheet, confirmDialog } from './dom.js';
 import { formatDate, formatSetLine, weightStep, today, exerciseWeightMode, choiceAdjustments } from '../core/model.js';
 import { chartSeries } from '../core/chartdata.js';
 import { renderChart } from './chart.js';
-import { renderScheme } from '../schemes/index.js';
+import { settingEvents } from '../core/revisions.js';
+import { renderScheme, valueLabel } from '../schemes/index.js';
 import { openSetForm, openSettingPicker } from './log-form.js';
 import { restAfterSet } from './clock.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
   formChoices, saveChoices,
 } from './log-data.js';
+
+async function showSettingsHistory(store, clientId, equipment, exerciseId, date) {
+  const rows = (await store.byClient('settings', clientId, { withDeleted: true }))
+    .filter(r => r.exerciseId === exerciseId && r.equipmentId === equipment.id);
+  const events = rows.flatMap(r => {
+    const adj = equipment.adjustments.find(a => a.id === r.adjustmentId);
+    return settingEvents(r).map(e => {
+      const name = adj?.label || r.adjustmentId;
+      const label = adj && !adj.deleted ? valueLabel(adj, e.value) : null;
+      const value = e.value == null ? 'скинуто'
+        : !label || label === 'не вибрано' ? String(e.value) : label;
+      return { ...e, id: r.adjustmentId, text: name + ' — ' + value, day: today(new Date(e.updatedAt)) };
+    });
+  }).sort((a, b) => b.updatedAt - a.updatedAt);
+  const picker = h('input', { type: 'date', class: 'input', value: date, max: today(), 'aria-label': 'Дата налаштувань' });
+  const result = h('div', { class: 'stack' });
+  function draw() {
+    const day = picker.value;
+    const last = new Map();
+    for (const e of events) if (e.day <= day && !last.has(e.id)) last.set(e.id, e);
+    const changes = events.filter(e => e.day === day);
+    result.replaceChildren(
+      h('h3', null, 'Стан на кінець дня'),
+      ...[...last.values()].map(e => h('div', null, e.text)),
+      ...(!last.size ? [h('p', { class: 'muted' }, 'Немає даних на цю дату.')] : []),
+      h('h3', null, 'Зміни за день'),
+      ...changes.map(e => h('div', null,
+        new Date(e.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }),
+        ' · ', e.text, e.by === 'trainer' ? ' · тренер' : e.by === 'client' ? ' · клієнт' : '')),
+      ...(!changes.length ? [h('p', { class: 'muted' }, 'Змін не записано.')] : []));
+  }
+  picker.addEventListener('change', draw);
+  draw();
+  sheet(h('div', { class: 'stack' }, picker, result,
+    h('p', { class: 'muted' }, 'До оновлення зберігалося лише останнє значення кожного регулювання.')),
+  { title: 'Історія налаштувань' });
+}
 
 const exHref = (clientId, equipmentId, exerciseId, date = null) =>
   `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(equipmentId)}/${encodeURIComponent(exerciseId)}${date ? `?date=${date}` : ''}`;
@@ -238,6 +276,9 @@ export async function renderExercise(container, ctx) {
         : null),
     exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
     schemeBox,
+    equipment.adjustments?.length ? h('button', { type: 'button', class: 'btn', id: 'settings-history',
+      onclick: () => showSettingsHistory(store, client.id, equipment, exercise.id, logDate),
+    }, 'Історія налаштувань') : null,
     h('section', { class: 'ex-section' }, h('h2', null, 'Графік'), chartBox),
     h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(line, sessions, edit, askDelete)),
     h('div', { class: 'log-bar' },
