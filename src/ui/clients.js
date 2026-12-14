@@ -2,7 +2,8 @@
 // renderClients(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
 
 import { h, mount, sheet, toast, confirmDialog } from './dom.js';
-import { uuid } from '../core/model.js';
+import { activity } from '../core/goals.js';
+import { uuid, today, formatDate } from '../core/model.js';
 import { deleteClient } from './log-data.js';
 import { backupBanner } from './exchange.js';
 
@@ -66,7 +67,8 @@ export async function renderClients(container, ctx) {
     },
   });
 
-  const banner = await backupBanner(ctx);
+  const sessions = await store.all('sessions', { withDeleted: true });
+  const banner = await backupBanner(ctx, sessions);
 
   if (!clients.length) {
     mount(container, h('div', { class: 'screen' },
@@ -120,10 +122,30 @@ export async function renderClients(container, ctx) {
       },
     }, 'Видалити')), { title: client.name });
 
+  const byClient = new Map(clients.map(c => [c.id, []]));
+  for (const session of sessions) byClient.get(session.clientId)?.push(session);
+  const now = today();
+  function card(client) {
+    const receipt = ctx.meta.receipts?.[client.id];
+    const { last, count, status, gap, source } = activity(byClient.get(client.id), now, receipt);
+    const imported = receipt ? today(new Date(receipt.updatedAt)) : null;
+    const recent = gap === 0 ? 'Сьогодні' : gap === 1 ? 'Вчора' : formatDate(last);
+    const hint = status === 'break' ? 'Перерва · ' + gap + ' дн.'
+      : status === 'stale' ? (receipt ? 'Оновіть дані' : 'Без записів · ' + gap + ' дн.') : null;
+    return h('a', { class: 'client-link client-activity', href: '#/client/' + encodeURIComponent(client.id) },
+      h('span', { class: 'goal-line' }, h('strong', null, client.name),
+        hint ? h('span', { class: 'activity-badge ' + status }, hint) : null),
+      h('span', { class: 'activity-metrics' },
+        h('span', null, 'Останнє тренування', h('b', null, last ? recent : 'Немає записів')),
+        h('span', null, 'За місяць', h('b', null, count))),
+      h('small', null, imported ? 'Файл отримано ' + formatDate(imported)
+        + (source !== imported ? ' · створено ' + formatDate(source) : '') : 'Файл ще не отримано'));
+  }
+
   const rows = clients.map((client) => ({
     client,
     el: h('li', { class: 'client-row' },
-      h('a', { class: 'client-link', href: `#/client/${encodeURIComponent(client.id)}` }, client.name),
+      card(client),
       h('button', {
         class: 'btn-icon', type: 'button', 'aria-label': `Дії: ${client.name}`, onclick: () => rowActions(client),
       }, '⋯')),

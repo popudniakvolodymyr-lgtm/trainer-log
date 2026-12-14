@@ -2,6 +2,9 @@
 // Чистий модуль: без DOM, IndexedDB, window, navigator.
 //
 // Формат 2: ревізії підходів і журнал регулювань. Старі копії можна відновити.
+import { validProgram } from './program.js';
+import { validGoals } from './goals.js';
+import { validGym } from './gym.js';
 import { mergeSession, mergeSetting, tracked } from './revisions.js';
 import { settingId, today } from './model.js';
 import { measurementId, isMeasurement } from './measure.js';
@@ -74,12 +77,23 @@ export function buildPackage(kind, data, meta = {}, { now = Date.now() } = {}) {
       trainerName: meta.trainerName || null,
       lastBackupAt: meta.lastBackupAt || null,
       aliases: { ...(meta.aliases || {}) },
+      gym: meta.gym || {},
+      alternatives: meta.alternatives || {},
+      goals: meta.goals || {},
+      programs: meta.programs || {},
+      receipts: meta.receipts || {},
     };
   } else {
     const client = (data.clients || [])[0];
     if (!client) throw new Error('Немає картки клієнта для файлу');
     pkg.client = { id: client.id, name: client.name };
     pkg.clients = [client];
+    const program = meta.programs?.[client.id];
+    if (kind === 'trainer-to-client' && program) pkg.programs = program;
+    const goals = meta.goals?.[client.id];
+    if (kind === 'trainer-to-client' && goals) pkg.goals = goals;
+    const plan = meta.alternatives?.[client.id];
+    if (kind === 'trainer-to-client' && plan) pkg.alternatives = plan;
   }
   pkg.equipment = data.equipment || [];
   pkg.sessions = (data.sessions || []).map(tracked);
@@ -119,7 +133,7 @@ const checkAdjustment = (x) => isObj(x) && isId(x.id)
 
 const SET_NUM_FIELDS = ['reps', 'weight', 'left', 'right', 'extra', 'minutes', 'km', 'kcal'];
 const checkSet = (s) => {
-  if (!isObj(s)) return false;
+  if (!isObj(s) || (s.warmup !== undefined && typeof s.warmup !== 'boolean')) return false;
   if (!((isNum(s.reps) && s.reps > 0) || (isNum(s.minutes) && s.minutes > 0))) return false;
   for (const k of SET_NUM_FIELDS) {
     const v = s[k];
@@ -217,6 +231,24 @@ export function parsePackage(text, opts = {}) {
     if (pkg[k] === undefined && OPTIONAL_KINDS.includes(k)) continue; // файл старішої версії
     if (!checkEntities(pkg[k], CHECKS[k]) || new Set(pkg[k].map(r => r.id)).size !== pkg[k].length) return { ok: false, error: ERR_BROKEN };
   }
+  if (pkg.kind === 'trainer-to-client' && pkg.programs !== undefined && !validProgram(pkg.programs, isId)) {
+    return { ok: false, error: ERR_BROKEN };
+  }
+  if (pkg.kind === 'trainer-to-client' && pkg.goals !== undefined && !validGoals(pkg.goals, isId)) {
+    return { ok: false, error: ERR_BROKEN };
+  }
+  if (pkg.kind === 'backup') {
+    const validMap = (data, check) => data === undefined || (isObj(data)
+      && Object.entries(data).every(([id, item]) => isId(id) && check(item)));
+    if (!validMap(pkg.meta.programs, profile => validProgram(profile, isId))
+      || !validMap(pkg.meta.goals, profile => validGoals(profile, isId))
+      || !validMap(pkg.meta.receipts, r => r && isNum(r.updatedAt) && isNum(r.createdAt))) {
+      return { ok: false, error: ERR_BROKEN };
+    }
+  }
+  if (pkg.kind === 'backup' && !validGym(pkg.meta, isId)) return { ok: false, error: ERR_BROKEN };
+  if (pkg.kind === 'trainer-to-client' && pkg.alternatives !== undefined
+    && !validGym({ alternatives: { [pkg.client.id]: pkg.alternatives } }, isId)) return { ok: false, error: ERR_BROKEN };
   if (pkg.version === 1) {
     if (pkg.kind !== 'backup') return { ok: false, error: 'Старий формат обміну. Оновіть програму на обох телефонах і створіть файл ще раз.' };
     for (const s of pkg.sessions) { delete s.setMeta; delete s.removedSets; }
@@ -365,6 +397,11 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
     let toId = targetClientId || resolveTrainerTarget(state, fromId);
     if (!toId) throw new Error('Виберіть картку клієнта для цього файлу');
     if (toId !== fromId && !liveClient(state, toId)) throw new Error('Вибраної картки клієнта немає');
+    // Повторне відкриття старого файлу не робить дані свіжішими.
+    const prev = state.meta.receipts?.[toId];
+    if (!prev || pkg.createdAt > prev.createdAt) {
+      meta.receipts = { ...state.meta.receipts, [toId]: { updatedAt: now, createdAt: pkg.createdAt } };
+    }
     const sessions = ofClient(pkg.sessions, fromId).map((s) => (toId === fromId ? s : remapSession(s, toId)));
     // id налаштування завжди перераховується: файл не може підмінити чуже налаштування.
     const settings = ofClient(pkg.settings, fromId).map((s) => remapSetting(s, toId));
@@ -429,6 +466,24 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
       if (!state.meta.trainerName && m.trainerName) meta.trainerName = m.trainerName;
       const last = Math.max(state.meta.lastBackupAt || 0, m.lastBackupAt || 0, pkg.createdAt);
       if (last !== (state.meta.lastBackupAt || 0)) meta.lastBackupAt = last;
+    }
+
+    for (const key of ['gym', 'alternatives', 'goals', 'programs', 'receipts']) {
+      const profiles = { ...state.meta[key] };
+      const incoming = pkg.kind === 'backup' ? pkg.meta[key]
+        : ['alternatives', 'goals', 'programs'].includes(key) && pkg[key] ? { [toId]: pkg[key] } : {};
+      if (key === 'gym' && role === 'client' && toId && state.meta.clientId !== toId
+        && profiles[state.meta.clientId] && !profiles[toId]) {
+        profiles[toId] = profiles[state.meta.clientId];
+        delete profiles[state.meta.clientId];
+        meta[key] = profiles;
+      }
+      for (const [id, data] of Object.entries(incoming || {})) {
+        if (!profiles[id] || data.updatedAt > profiles[id].updatedAt) {
+          profiles[id] = data;
+          meta[key] = profiles;
+        }
+      }
     }
 
     if (role !== becomes) meta.role = becomes;

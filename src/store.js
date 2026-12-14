@@ -5,7 +5,7 @@
 //        putMany(kind, objs), remove(kind, id), snapshot(), replaceAll(snapshot), clearAll()
 // kind: 'clients' | 'equipment' | 'sessions' | 'settings' | 'measurements'
 
-import { settingEvents } from './core/revisions.js';
+import { settingEvents, reverseSet } from './core/revisions.js';
 import { uuid } from './core/model.js';
 import { upgradeEquipment, CATALOG_VERSION } from './core/catalog.js';
 
@@ -15,6 +15,7 @@ const BY_CLIENT = Object.freeze(['sessions', 'settings', 'measurements']);
 const META = 'meta';
 const META_KEY = 'meta';
 const UNDO = 'beforeImport';
+const SET_UNDO = 'lastSetChange';
 // 1 — клієнти, тренажери, сесії, налаштування; 2 — заміри клієнтів (measurements). Оновлення лише
 // додає відсутні сховища: наявні записи не чіпає.
 const DB_VERSION = 2;
@@ -146,6 +147,18 @@ export async function openStore({
       return writeMeta({ ...cur, ...patch });
     },
 
+    // Зміни в одній картці не перезаписують налаштування інших клієнтів.
+    async updateGym(clientId, change, key = 'gym') {
+      const tx = db.transaction(META, 'readwrite');
+      const os = tx.objectStore(META);
+      const meta = await req(os.get(META_KEY));
+      const old = meta[key]?.[clientId] || {};
+      const profile = { ...old, ...change(old), updatedAt: Math.max(Date.now(), (old.updatedAt || 0) + 1) };
+      os.put({ ...meta, [key]: { ...meta[key], [clientId]: profile } }, META_KEY);
+      await done(tx);
+      return profile;
+    },
+
     /** Усі записи виду; без видалених, якщо не {withDeleted:true}. */
     async all(kind, { withDeleted = false } = {}) {
       checkKind(kind);
@@ -177,11 +190,23 @@ export async function openStore({
      * Зберігає правку: updatedAt = Date.now() (правка з інтерфейсу завжди новіша).
      * {keepUpdatedAt:true} — лишити переданий updatedAt (якщо він є).
      */
-    async put(kind, obj, { keepUpdatedAt = false } = {}) {
+    async put(kind, obj, { keepUpdatedAt = false, undoBefore } = {}) {
       checkKind(kind);
       const rec = { ...obj };
       if (!rec.id) rec.id = uuid();
       if (!keepUpdatedAt || typeof rec.updatedAt !== 'number') rec.updatedAt = Date.now();
+      if (kind === 'sessions' && undoBefore !== undefined) {
+        await atomic(async (tx, meta) => {
+          const os = tx.objectStore(kind);
+          const current = await req(os.get(rec.id));
+          if (JSON.stringify(current || null) !== JSON.stringify(undoBefore)) {
+            throw new Error('Запис уже змінився. Відкрийте вправу повторно.');
+          }
+          meta.put({ before: undoBefore, after: rec }, SET_UNDO);
+          os.put(rec);
+        });
+        return rec;
+      }
       const tx = db.transaction(kind, 'readwrite');
       if (kind === 'settings' && !keepUpdatedAt) {
         const prev = await req(tx.objectStore(kind).get(rec.id));
@@ -218,9 +243,45 @@ export async function openStore({
       return store.put(kind, { ...cur, deleted: true });
     },
 
-    /** Усі дані телефона, разом із видаленими. */
+    async links() {
+      return (await req(db.transaction(META).objectStore(META).get('links'))) || [];
+    },
+
+    // Ключі локальні, не входять до файлів обміну, відкатів чи резервних копій.
+    async changeLink(id, next, expected) {
+      const tx = db.transaction(META, 'readwrite');
+      const os = tx.objectStore(META);
+      const links = (await req(os.get('links'))) || [];
+      const old = links.find(l => l.id === id);
+      if (JSON.stringify(old) !== JSON.stringify(expected)) throw Error('stale');
+      const rest = links.filter(l => l.id !== id);
+      os.put(next ? [...rest, next] : rest, 'links');
+      await done(tx);
+    },
+
+    /** Усі записи телефона, разом із видаленими. */
     async snapshot() {
       return readState(db.transaction([META, ...KINDS], 'readonly'));
+    },
+
+    async lastSetChange(clientId, exerciseId) {
+      const p = await req(db.transaction(META).objectStore(META).get(SET_UNDO));
+      const s = p?.after;
+      if (!s || s.clientId !== clientId || s.exerciseId !== exerciseId) return null;
+      const cur = await store.get('sessions', s.id);
+      return JSON.stringify(cur) === JSON.stringify(s) ? s : null;
+    },
+
+    async undoSet(expected) {
+      await atomic(async (tx, meta) => {
+        const point = await req(meta.get(SET_UNDO));
+        const os = tx.objectStore('sessions');
+        const current = await req(os.get(expected.id));
+        if (!point || JSON.stringify(point.after) !== JSON.stringify(expected)
+          || JSON.stringify(current) !== JSON.stringify(expected)) throw new Error('Запис уже змінився.');
+        os.put(reverseSet(point.before, current));
+        meta.delete(SET_UNDO);
+      });
     },
 
     async lastImport() {
@@ -239,6 +300,7 @@ export async function openStore({
         }
         meta.put(point.before.meta, META_KEY);
         meta.delete(UNDO);
+        meta.delete(SET_UNDO);
       });
     },
 
@@ -248,6 +310,7 @@ export async function openStore({
         if (JSON.stringify(before) !== JSON.stringify(expected)) {
           throw new Error('Під час перегляду дані змінилися. Відкрийте файл повторно.');
         }
+        meta.delete(SET_UNDO);
         const previous = await req(meta.get(UNDO));
         meta.put({ at: Math.max(Date.now(), (previous?.at || 0) + 1), before }, UNDO);
         meta.put({ ...before.meta, ...changes.meta, deviceId: before.meta.deviceId }, META_KEY);
@@ -267,7 +330,9 @@ export async function openStore({
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
       const meta = { ...DEFAULT_META(), ...(snap.meta || {}), deviceId: cur.deviceId };
+      tx.objectStore(META).delete('links');
       tx.objectStore(META).delete(UNDO);
+      tx.objectStore(META).delete(SET_UNDO);
       tx.objectStore(META).put(meta, META_KEY);
       for (const kind of KINDS) {
         const os = tx.objectStore(kind);
@@ -286,7 +351,9 @@ export async function openStore({
     async clearAll() {
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
+      tx.objectStore(META).delete('links');
       tx.objectStore(META).delete(UNDO);
+      tx.objectStore(META).delete(SET_UNDO);
       tx.objectStore(META).put({ ...DEFAULT_META(), deviceId: cur.deviceId }, META_KEY);
       for (const kind of KINDS) tx.objectStore(kind).clear();
       await done(tx);
@@ -300,6 +367,12 @@ export async function openStore({
     async applyChanges(changes) {
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
+      const removed = new Set(changes.clients?.filter(c => c.deleted).map(c => c.id));
+      if (removed.size) {
+        const os = tx.objectStore(META);
+        const links = await req(os.get('links'));
+        if (links) os.put(links.filter(link => !removed.has(link.id)), 'links');
+      }
       if (changes.meta && Object.keys(changes.meta).length) {
         tx.objectStore(META).put({ ...cur, ...changes.meta, deviceId: cur.deviceId }, META_KEY);
       }

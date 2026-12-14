@@ -1,3 +1,4 @@
+import { benchButton } from './bench.js';
 // Екран вправи: перемикач вправ, схема (малює таск 03), графік, запис підходу, історія.
 // renderExercise(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() },
 // params = { clientId, equipmentId, exerciseId?, date? } — date ('YYYY-MM-DD', з ?date= у хеші, перевіряє
@@ -11,6 +12,11 @@ import { renderChart } from './chart.js';
 import { settingEvents } from '../core/revisions.js';
 import { renderScheme, valueLabel } from '../schemes/index.js';
 import { openSetForm, openSettingPicker } from './log-form.js';
+import { comparison } from './stats.js';
+import { plannedToday, prescription } from './program.js';
+import { analyse } from '../core/stats.js';
+import { exerciseTools } from './gym.js';
+import { profileOf } from '../core/gym.js';
 import { restAfterSet } from './clock.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
@@ -144,6 +150,9 @@ export async function renderExercise(container, ctx) {
   const logDate = params.date && params.date <= todayStr ? params.date : todayStr;
   // Свіжий список сесій на момент збереження: «Зберегти й додати ще» підставляє щойно записане.
   let current = sessions;
+  const planned = plannedToday(meta, client.id, logDate, exercise.id);
+  const recordKeys = rows => new Set(analyse(rows, [equipment], todayStr).records
+    .filter(r => r.date === todayStr && r.type !== 'volume').map(r => r.code + '|' + r.value));
   // Початковий вибір ручки / хвату: поточне налаштування клієнта, інакше — з останнього підходу до дати.
   // Налаштування читаються зі сховища в момент відкриття форми (і зміни дати в ній), а не з values:
   // схема зберігає вибір сама, без перемальовування екрана (F5).
@@ -165,6 +174,7 @@ export async function renderExercise(container, ctx) {
       weightMode,
       step,
       title: 'Новий підхід',
+      comparisonFor: (date, sample) => comparison(current, date, sample, line),
       date: logDate,
       initial: lastSet(current, { upTo: logDate }),
       initialFor: (date) => lastSet(current, { upTo: date }),
@@ -175,9 +185,11 @@ export async function renderExercise(container, ctx) {
       allowAgain: true,
       onSave: async (set, date) => {
         const day = date || todayStr;
+        const previousRecords = day === todayStr && !set.warmup ? recordKeys(current) : null;
         await addSet(store, { ...common, set, date: day });
         // Підхід на сьогодні — починається відпочинок (кардіо не рахуємо; запис заднім числом — теж).
-        if (day === todayStr && weightMode !== 'cardio') restAfterSet();
+        if (day === todayStr && weightMode !== 'cardio') restAfterSet(profileOf(meta, client.id).rest?.[exercise.id]
+          ?? plannedToday(meta, client.id, day, exercise.id)?.rest);
         // Підхід на сьогодні: вибраний хват стає налаштуванням (схема показує те саме).
         // Минула дата — лише сам підхід.
         if (day === todayStr && set.adj) {
@@ -185,6 +197,7 @@ export async function renderExercise(container, ctx) {
         }
         current = await listSessions(store, client.id, { exerciseId: exercise.id });
         await stay(y);
+        return previousRecords && [...recordKeys(current)].some(key => !previousRecords.has(key));
       },
     });
   };
@@ -275,6 +288,9 @@ export async function renderExercise(container, ctx) {
         ? h('p', { class: 'muted ex-sub' }, [showSub, singleName, role === 'trainer' ? client.name : null].filter(Boolean).join(' · '))
         : null),
     exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
+    planned && logDate === todayStr ? h('p', { class: 'plan-hint' }, 'План · ' + prescription(planned)) : null,
+    await exerciseTools(ctx, common, weightMode, stay),
+    equipment.id === 'eq-bb-bench' && exercise.id === 'eq-bb-bench-a' ? benchButton() : null,
     schemeBox,
     equipment.adjustments?.length ? h('button', { type: 'button', class: 'btn', id: 'settings-history',
       onclick: () => showSettingsHistory(store, client.id, equipment, exercise.id, logDate),

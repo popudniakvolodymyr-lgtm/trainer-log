@@ -334,7 +334,7 @@ export function choiceLabels(equipment, adj) {
 export function formatSetLine(equipment, exerciseId, set) {
   if (!set) return '';
   const mode = equipment ? exerciseWeightMode(equipment, exerciseId) : 'single';
-  const parts = [formatSet(mode, set), ...choiceLabels(equipment, set.adj)];
+  const parts = [set.warmup ? 'Розминка' : null, formatSet(mode, set), ...choiceLabels(equipment, set.adj)];
   const feel = feelOf(set.feel);
   if (feel) parts.push(feel.emoji);
   return parts.filter(Boolean).join(' · ');

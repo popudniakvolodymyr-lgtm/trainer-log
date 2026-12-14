@@ -1,3 +1,4 @@
+import { readAccuniq } from '../core/accuniq.js';
 // Вкладка «Заміри» картки клієнта: склад тіла (звіт Accuniq) й обхвати — форма, графік показника, список.
 // Логіка (показники, перевірка, зміни проти попереднього заміру, дані графіка) — src/core/measure.js.
 // Один замір на дату: запис на дату, де замір уже є, править його (форма підставляє його значення).
@@ -17,7 +18,7 @@ const metricTitle = (m) => (m.unit ? `${m.label}, ${m.unit}` : m.label);
  * Форма заміру. measurement — правка наявного (дата не міняється), без нього — новий на вибрану дату.
  * onSave(date, values) / onDelete(measurement) — Promise; помилка лишає форму відкритою.
  */
-export function openMeasureForm({ measurement = null, measurements = [], todayStr, onSave, onDelete = null }) {
+export function openMeasureForm({ measurement = null, review = '', measurements = [], todayStr, onSave, onDelete = null }) {
   const isNew = !measurement;
   const byDate = new Map(sortMeasurements(measurements).map((m) => [m.date, m]));
   let date = isNew ? todayStr : measurement.date;
@@ -166,6 +167,7 @@ export function openMeasureForm({ measurement = null, measurements = [], todaySt
     }, 'Видалити замір')
     : null);
 
+  note.textContent = review;
   if (isNew) showExisting();
   else fill(measurement.values);
   handle = sheet(form, { title: isNew ? 'Новий замір' : `Замір · ${formatDate(measurement.date)}` });
@@ -180,7 +182,29 @@ export function measuresView({ measurements, todayStr, view = {}, onView = () =>
   const list = sortMeasurements(measurements);
   const form = (measurement = null) => openMeasureForm({ measurement, measurements: list, todayStr, onSave, onDelete });
   const add = h('button', { class: 'btn btn-primary btn-big', type: 'button', id: 'measure-add', onclick: () => form() }, 'Додати замір');
-  const root = h('section', { class: 'measures', 'aria-label': 'Заміри' }, add);
+  const picker = h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true });
+  const pdf = h('button', { type: 'button', class: 'btn', id: 'accuniq', onclick: () => picker.click() }, 'Імпорт PDF Accuniq');
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    pdf.disabled = true;
+    try {
+      const { date, values } = await readAccuniq(file, todayStr);
+      if (!pdf.isConnected) return;
+      const existing = list.find(m => m.date === date);
+      if (existing && Object.entries(values).every(([key, n]) => existing.values[key] === n)) {
+        toast('Такий замір уже є · ' + formatDate(date));
+        return;
+      }
+      openMeasureForm({ measurement: { date, values: { ...existing?.values, ...values } }, todayStr, onSave,
+        review: 'Accuniq · Звірте 8 показників зі звітом перед збереженням.'
+          + (existing ? ' Замір за цей день оновиться. Обхвати збережено у формі.' : '') });
+    } catch {
+      toast('Не вдалося прочитати звіт. Виберіть оригінальний PDF Accuniq із листа та перевірте дату.');
+    } finally { pdf.disabled = false; }
+  };
+  const root = h('section', { class: 'measures', 'aria-label': 'Заміри' }, add, pdf, picker);
 
   if (!list.length) {
     root.append(h('p', { class: 'muted day-empty' },

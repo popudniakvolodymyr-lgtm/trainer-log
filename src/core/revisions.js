@@ -85,3 +85,14 @@ export function mergeSetting(a, b) {
   const { history: hb, ...second } = b;
   return { ...(newer(first, second) >= 0 ? first : second), history };
 }
+
+// Скасування — нова ревізія того самого підходу. Її отримає й другий телефон.
+export function reverseSet(before, after) {
+  const old = before && tracked(before);
+  const added = after.setMeta.findIndex(m => !old?.setMeta.some(prev => prev.id === m.id));
+  if (added >= 0) return changeSet(after, added, null);
+  const updatedAt = Math.max(Date.now(), after.updatedAt + 1);
+  return { ...old, updatedAt, setMeta: old.setMeta.map(m =>
+    after.setMeta.some(next => next.id === m.id && next.updatedAt === m.updatedAt)
+      ? m : { ...m, updatedAt }) };
+}

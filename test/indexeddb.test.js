@@ -29,6 +29,12 @@ test('Chrome IndexedDB: обмін, відкат після перезапуск
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
+  const { openRelay } = await import('../server/relay.mjs');
+  const relay = openRelay(':memory:', origin);
+  relay.server.listen(0, '127.0.0.1');
+  await once(relay.server, 'listening');
+  const code = 'http://127.0.0.1:' + relay.server.address().port + '#' + relay.create();
+  t.after(() => { relay.server.close(); relay.close(); });
   const dir = mkdtempSync(join(tmpdir(), 'log-idb-'));
   const child = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
@@ -66,9 +72,12 @@ test('Chrome IndexedDB: обмін, відкат після перезапуск
     if (JSON.parse((await ready)[0].data).result?.result?.value === 'IndexedDB') break;
     await delay(30);
   }
+  // За бажанням передаємо локальні PDF прямо в ізольовану вкладку, без вебсервера.
+  const reports = (process.env.ACCUNIQ_FILES || '').split('|').filter(Boolean)
+    .map(path => readFileSync(path).toString('base64'));
   const reply = once(ws, 'message');
   ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: {
-    expression: '(' + exerciseStore.toString() + ')()', awaitPromise: true, returnByValue: true,
+    expression: '(' + exerciseStore.toString() + ')(' + JSON.stringify(reports) + ',' + JSON.stringify(code) + ')', awaitPromise: true, returnByValue: true,
   } }));
   const { result, error } = JSON.parse((await reply)[0].data);
   assert.ifError(error);
@@ -78,7 +87,7 @@ test('Chrome IndexedDB: обмін, відкат після перезапуск
   await delay(300);
 });
 
-async function exerciseStore() {
+async function exerciseStore(reports, code) {
   const { openStore } = await import('/src/store.js');
   const { addSet, listSessions, saveSetting, clearSetting } = await import('/src/ui/log-data.js');
   const { buildPackage, selectBackup, applyImport, parsePackage } = await import('/src/core/sync.js');
@@ -177,7 +186,174 @@ async function exerciseStore() {
   const parsed = parsePackage(JSON.stringify(legacy));
   await db.importChanges(applyImport(parsed.pkg, before).state, before);
   check((await db.all('sessions')).length === 1, 'копія v1');
+  await sheetHistorySettled();
+  const reload = async render => {
+    const current = { ...ctx, store: db, meta: await db.getMeta(), rerender: () => reload(render) };
+    await render(root, current);
+  };
+  history.replaceState({ view: { clientId: 'c', tab: 'menu' } }, '');
+  await reload(renderClient);
+  root.querySelector('.goals-open').click();
+  document.querySelector('.goals .btn-primary').click();
+  const goalForm = document.querySelector('.goals form');
+  goalForm.elements.exercise.value = ref.exerciseId;
+  goalForm.elements.exercise.dispatchEvent(new Event('change'));
+  goalForm.elements.target.value = '62,5';
+  goalForm.elements.reps.value = '7';
+  goalForm.requestSubmit();
+  check((await waitFor('.goal-card progress')).value === 80, 'прогрес ваги');
+  document.querySelector('.goal-edit').click();
+  const edit = document.querySelector('.goals form');
+  edit.elements.target.value = '50';
+  edit.requestSubmit();
+  check((await waitFor('.goal-card progress')).value === 100, 'зміна цілі');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  await renderClient(root, { ...ctx, store: db, meta: { ...await db.getMeta(), role: 'client' } });
+  root.querySelector('.goals-open').click();
+  check(document.querySelector('.goal-card') && !document.querySelector('.goal-edit'), 'перегляд клієнта');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  await reload(renderClient);
+  root.querySelector('.goals-open').click();
+  document.querySelector('.goal-edit').click();
+  document.querySelector('.goals .btn-danger').click();
+  document.querySelector('.dialog-actions .btn-danger').click();
+  await waitFor('.goals > p');
+  check((await db.getMeta()).goals.c.items.length === 0, 'видалення цілі');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  root.querySelector('.program-open').click();
+  document.querySelector('.plan-week .btn-primary').click();
+  const programForm = document.querySelector('.plan-week form');
+  programForm.elements.exercise.value = ref.exerciseId;
+  programForm.elements.exercise.dispatchEvent(new Event('change'));
+  programForm.requestSubmit();
+  check((await waitFor('.plan-item')).textContent.includes('3 × 8'), 'запис програми');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  await reload(renderClient);
+  root.querySelector('[data-tab="stats"]').click();
+  await waitFor('.stats .stat-row');
+  document.querySelector('.stats .mm-period button').click();
+  check(history.state.view.statDays === 7, 'перемикання статистики');
+  root.querySelector('[data-tab="menu"]').click();
+  await waitFor('.gym-star');
+  document.querySelector('.gym-star[data-id="eq-03"]').click();
+  await waitFor('.eq-favorites .eq-btn[data-eq="eq-03"]');
+  const search = root.querySelector('input[type=search]');
+  search.value = 'кросовер канат';
+  search.dispatchEvent(new Event('input'));
+  await waitFor('a[href$="/eq-crossover-c"]');
+  root.querySelector('[data-tab="today"]').click();
+  (await waitFor('.gym-workout button')).click();
+  check((await waitFor('.plan-next')).textContent.includes('1 / 3'), 'залишок програми');
+  const waitMeta = async predicate => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate(await db.getMeta())) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error('Не збережено ' + predicate);
+  };
+  await waitMeta(m => m.gym.c.started);
+  (await waitFor('.gym-workout button:not(.btn-primary)')).click();
+  await waitMeta(m => m.gym.c.durations);
+  await waitFor('.gym-workout .btn-primary');
+  await reload(renderExercise);
+  root.querySelector('.gym-tools button').click();
+  (await waitFor('.sheet .gym-tools button')).click();
+  await waitMeta(m => m.gym.c.rest?.[ref.exerciseId] === 30);
+  const closed = async () => {
+    for (let i = 0; i < 100 && document.querySelector('.sheet'); i++) await new Promise(r => setTimeout(r, 10));
+    await sheetHistorySettled();
+    check(!document.querySelector('.sheet'), 'панель закрилася');
+  };
+  await closed();
+  root.querySelector('.gym-tools button:nth-child(2)').click();
+  (await waitFor('.gym-options button')).click();
+  await closed();
+  await waitFor('.gym-partner');
+  root.querySelector('.gym-tools button:last-child').click();
+  (await waitFor('.sheet .btn-primary')).click();
+  (await waitFor('.gym-options input')).click();
+  document.querySelector('.sheet .btn-primary').click();
+  await closed();
+  await waitMeta(m => m.alternatives?.c.rules[ref.exerciseId].length === 1);
+  root.querySelector('.log-bar button').click();
+  await waitFor('.log-form .gym-check input');
+  check(root.ownerDocument.querySelector('.set-compare').textContent.includes('50 кг'), 'порівняння у формі');
+  document.querySelector('.log-form .gym-check input').click();
+  document.querySelector('.log-form button[type=submit]').click();
+  await closed();
+  check((await listSessions(db, 'c'))[0].sets[1].warmup, 'розминка з форми');
+  const left = JSON.parse(localStorage.getItem('trainer-log:clock')).timer.endsAt - Date.now();
+  check(left > 25000 && left <= 30000, 'таймер вправи');
+  (await waitFor('.gym-undo')).click();
+  (await waitFor('.dialog-actions .btn-primary')).click();
+  for (let i = 0; i < 50 && await db.lastSetChange('c', ref.exerciseId); i++) await new Promise(r => setTimeout(r, 10));
+  check((await listSessions(db, 'c'))[0].sets.length === 1, 'скасування підходу');
+  await sheetHistorySettled();
+  const bench = { ...ref, equipmentId: 'eq-bb-bench', exerciseId: 'eq-bb-bench-a' };
+  await renderExercise(root, { ...ctx, params: bench, store: db, meta: await db.getMeta() });
+  root.querySelector('#bench-demo').click();
+  const slider = await waitFor('.sheet input[type=range]');
+  const canvas = document.querySelector('.sheet canvas');
+  const firstFrame = canvas.toDataURL();
+  slider.value = '580';
+  slider.dispatchEvent(new Event('input'));
+  check(canvas.toDataURL() !== firstFrame, 'кадри жиму');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  if (reports.length) {
+    const { measuresView } = await import('/src/ui/measures.js');
+    const { readAccuniq } = await import('/src/core/accuniq.js');
+    for (const base64 of reports) {
+      const file = new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], 'report.pdf', { type: 'application/pdf' });
+      const report = await readAccuniq(file, today());
+      let saved;
+      root.replaceChildren(measuresView({ todayStr: today(), measurements: [{ date: report.date, values: { waist: 81 } }],
+        onSave: (date, values) => { saved = { date, values }; } }));
+      const picker = root.querySelector('.measures input[type=file]');
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      picker.files = transfer.files;
+      picker.dispatchEvent(new Event('change'));
+      const save = await waitFor('#measure-save');
+      check(!saved && !document.querySelector('#measure-delete'), 'спочатку перегляд');
+      save.click();
+      await closed();
+      check(saved.date === report.date && saved.values.waist === 81 &&
+        Object.keys(report.values).length === 8 && Object.entries(report.values).every(([k,v]) => saved.values[k] === v),
+        'PDF і збереження обхватів');
+    }
+  }
+  const { onlineButton } = await import('/src/ui/online.js');
+  const { exchange, pairing } = await import('/src/core/online.js');
+  const demo = await db.get('clients', 'c');
+  const connect = onlineButton({ store: db, meta: await db.getMeta(), rerender() {} }, demo);
+  root.replaceChildren(connect);
+  connect.click();
+  (await waitFor('.sheet input[type=password]')).value = code;
+  document.querySelector('.sheet-body button').click();
+  (await waitFor('.dialog-actions .btn-primary')).click();
+  await waitFor('.sheet-body strong');
+  document.querySelectorAll('.sheet-body button')[1].click();
+  const invitation = (await waitFor('.sheet-body textarea')).value;
+  document.querySelector('.sheet-head button').click();
+  await closed();
+  const other = await openStore({ name: 'test-client', persist: false });
+  await other.setMeta({ role: 'client', clientId: 'c' });
+  await other.put('clients', demo);
+  const clientLink = await exchange(other, pairing(invitation, 'c', 'client'));
+  check((await other.getMeta()).programs.c.days.some(day => day.length), 'програма через сервер');
+  await addSet(other, { ...bench, set: { reps: 10, weight: 40 } });
+  await exchange(other, clientLink.link);
+  await exchange(db, (await db.links())[0]);
+  check((await listSessions(db, 'c', { exerciseId: bench.exerciseId }))[0].sets[0].weight === 40, 'підхід через сервер');
+  other.close();
+  check((await db.links()).length === 1 && !JSON.stringify(await db.snapshot()).includes(code.split('#')[1]), 'ключі поза копією');
   await db.clearAll();
+  check(!(await db.links()).length, 'канали очищено');
   check(!await db.lastImport() && !(await db.all('sessions')).length, 'зміна ролі');
   db.close();
   return 'ok';

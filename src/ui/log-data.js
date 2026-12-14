@@ -113,7 +113,7 @@ export async function addSet(store, { clientId, equipmentId, exerciseId, set, da
     .sort((a, b) => sessionOrder(a) - sessionOrder(b) || a.id.localeCompare(b.id));
   const found = rows.reverse().find(s => !s.deleted) || rows[0];
   const source = found || { id: uuid(), clientId, equipmentId, exerciseId, date, createdAt: Date.now(), sets: [] };
-  return store.put('sessions', changeSet(source, null, set), { keepUpdatedAt: true });
+  return store.put('sessions', changeSet(source, null, set), { keepUpdatedAt: true, undoBefore: found || null });
 }
 
 async function saveSet(store, session, index, set) {
@@ -123,7 +123,7 @@ async function saveSet(store, session, index, set) {
       const id = tracked(part).setMeta[index]?.id;
       const pos = fresh ? tracked(fresh).setMeta.findIndex(m => m.id === id) : -1;
       if (pos < 0) break;
-      return store.put('sessions', changeSet(fresh, pos, set), { keepUpdatedAt: true });
+      return store.put('sessions', changeSet(fresh, pos, set), { keepUpdatedAt: true, undoBefore: fresh });
     }
     index -= part.sets.length;
   }

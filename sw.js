@@ -1,12 +1,16 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 36;
+const CACHE_VERSION = 40;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
   './',
   'index.html',
+  'src/core/accuniq.js',
+  'src/core/online.js',
+  'src/ui/online.js',
+  'src/ui/bench.js',
   'app.css',
   'manifest.webmanifest',
   'css/schemes.css',
@@ -80,6 +84,14 @@ const PRECACHE = [
   'src/core/measure.js',
   'src/core/revisions.js',
   'src/core/model.js',
+  'src/core/program.js',
+  'src/ui/program.js',
+  'src/core/stats.js',
+  'src/ui/stats.js',
+  'src/core/goals.js',
+  'src/ui/goals.js',
+  'src/core/gym.js',
+  'src/ui/gym.js',
   'src/core/muscles.js',
   'src/core/sync.js',
   'src/core/timer.js',
@@ -137,7 +149,7 @@ self.addEventListener('activate', (event) => {
 // Спершу кеш (офлайн), потім мережа; навігація без мережі — index.html.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.cache === 'no-store') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 

@@ -2,6 +2,7 @@
 // «Минуле тренування». Чисті функції (сітка, місяці, дні з записами) тестує test/today.test.js.
 
 import { h } from './dom.js';
+import { formatClock } from '../core/timer.js';
 import { formatDate } from '../core/model.js';
 import { dayList, daySessions, groupByDay, pastWorkoutDate } from './today.js';
 
@@ -57,7 +58,7 @@ export const canAddOnDay = (day, todayStr) => !!day && day <= todayStr;
  */
 export function calendarView({
   clientId, sessions, equipment, todayStr, view = {}, onView = () => {}, onLeave = null, onAdd = null,
-  onReorder = null,
+  onReorder = null, durations = {},
 }) {
   const dates = workoutDates(sessions);
   const past = pastWorkoutDate(sessions, todayStr);
@@ -96,6 +97,7 @@ export function calendarView({
     const detail = day
       ? h('div', { class: 'cal-day-view' },
         h('h2', null, formatDate(day)),
+        durations[day] ? h('p', { class: 'muted' }, 'Тривалість · ' + formatClock(durations[day])) : null,
         dayList({
           clientId, sessions: daySessions(sessions, day), equipment, onLeave, onReorder,
           date: canAddOnDay(day, todayStr) && day !== todayStr ? day : null,

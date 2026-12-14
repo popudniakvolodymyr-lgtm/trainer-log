@@ -82,7 +82,7 @@ function segmented(label, options, value, onChange) {
 export function openSetForm({
   weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
   date: givenDate = null, initialFor = null, deleteText = 'Видалити цей підхід?',
-  choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
+  comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
 }) {
   const isNew = !onDelete;
   // Новий підхід: рядок «Дата: сьогодні» (вибір дати, майбутнє заборонено). Зміна дати — підстановка
@@ -108,13 +108,15 @@ export function openSetForm({
   let leg = initial && (initial.leg === 'left' || initial.leg === 'right') ? initial.leg : null;
   let side = leg || 'left';
   let legRows = null;
+  let refreshComparison = () => {};
   let syncLeg = null;
   if (mode === 'legs') {
-    const sideSwitch = segmented('Яка нога', [['left', 'Ліва'], ['right', 'Права']], side, (v) => { side = v; leg = v; });
+    const sideSwitch = segmented('Яка нога', [['left', 'Ліва'], ['right', 'Права']], side, (v) => { side = v; leg = v; refreshComparison(); });
     const showSide = () => { sideSwitch.el.style.display = leg ? '' : 'none'; };
     const legsSwitch = segmented('Скільки ніг', [['both', 'Дві ноги'], ['one', 'Одна нога']], leg ? 'one' : 'both', (v) => {
       leg = v === 'one' ? side : null;
       showSide();
+      refreshComparison();
     });
     syncLeg = (next) => {
       leg = next && (next.leg === 'left' || next.leg === 'right') ? next.leg : null;
@@ -182,6 +184,7 @@ export function openSetForm({
   let choicesSeq = 0;
   const choiceButtons = [];
   const paintChoices = () => {
+    refreshComparison();
     for (const { adjId, optId, btn } of choiceButtons) {
       const on = chosen[adjId] === optId;
       btn.classList.toggle('is-active', on);
@@ -266,6 +269,7 @@ export function openSetForm({
         }
       }
       // Вибір ручки / хвату — з тієї дати, якщо його ще не змінювали руками.
+      refreshComparison();
       if (date !== was && chosenFor && !choicesTouched) {
         const asked = date;
         const seq = ++choicesSeq;
@@ -310,6 +314,17 @@ export function openSetForm({
     return null;
   }
 
+  const warmup = h('input', { type: 'checkbox', checked: !isNew && given?.warmup === true });
+  const compareBox = h('div');
+  if (comparisonFor) {
+    refreshComparison = () => {
+      const view = comparisonFor(date, { leg, adj: chosen, warmup: warmup.checked });
+      compareBox.replaceChildren(...(view ? [view] : []));
+      compareBox.hidden = !view;
+    };
+    warmup.onchange = refreshComparison;
+    refreshComparison();
+  }
   async function submit(again) {
     if (busy) return;
     if (pendingChoices) {
@@ -325,12 +340,14 @@ export function openSetForm({
     if (!set) return;
     busy = true;
     try {
-      await onSave(set, date);
-      if (date && date !== todayStr) toast(`Записано на ${formatDate(date)}`);
+      if (weightMode !== 'cardio' && warmup.checked) set.warmup = true;
+      const record = await onSave(set, date);
+      if (record) toast('🏆 Новий особистий рекорд!', { duration: 3600 });
+      else if (date && date !== todayStr) toast(`Записано на ${formatDate(date)}`);
       else if (again) toast('Підхід записано');
       if (!again) handle.close();
       // «Додати ще»: оцінку ставлять кожному підходу окремо — смайлик скинуто, решта лишається.
-      else { feel = null; paintFeel(); }
+      else { warmup.checked = false; feel = null; paintFeel(); refreshComparison(); }
     } catch (err) {
       console.error(err);
       toast('Не вдалося зберегти. Спробуйте ще раз.');
@@ -344,9 +361,11 @@ export function openSetForm({
     onsubmit: (e) => { e.preventDefault(); submit(false); },
   },
   dateRow,
+  comparisonFor ? compareBox : null,
   legRows,
   rows,
   choiceRows,
+  weightMode !== 'cardio' ? h('label', { class: 'gym-check' }, warmup, 'Розминковий підхід') : null,
   feelRow,
   h('button', { class: 'btn btn-primary btn-big', type: 'submit' }, 'Зберегти'),
   allowAgain

@@ -1,3 +1,4 @@
+import { watchOnline } from './ui/online.js';
 // Точка входу: відкриває сховище, маршрутизує за location.hash, реєструє service worker.
 //
 // Маршрути: #/start, #/clients, #/client/<id>, #/client/<id>/eq/<eqId>[/<exId>][?date=YYYY-MM-DD], #/equipment, #/settings
@@ -231,6 +232,7 @@ async function main() {
   window.addEventListener('hashchange', render);
   await render();
   watchServiceWorker();
+  watchOnline(store, render);
 }
 
 // У node (тести nav.test.js) лише чисті функції маршрутів — без запуску програми.

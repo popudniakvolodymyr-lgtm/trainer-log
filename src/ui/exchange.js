@@ -178,7 +178,12 @@ function previewLines(state, changes) {
     describe('Підходи', setCounts);
     if (!counts.some(Boolean)) lines.push(label + ' — оновити позначки видалення');
   }
-  if (Object.keys(changes.meta).length) lines.push('Оновляться дані профілю телефона.');
+  if (changes.meta.programs) lines.push('Оновиться програма тренувань на тиждень.');
+  if (changes.meta.goals) lines.push('Оновляться цілі тренувань.');
+  if (changes.meta.receipts) lines.push('Оновиться дата отримання файлу.');
+  if (changes.meta.alternatives) lines.push('Оновляться погоджені тренером заміни вправ.');
+  if (changes.meta.gym) lines.push('Оновляться налаштування тренувань.');
+  if (Object.keys(changes.meta).some(key => !['gym', 'alternatives', 'goals', 'programs', 'receipts'].includes(key))) lines.push('Оновляться дані профілю телефона.');
   return lines;
 }
 
@@ -242,7 +247,10 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
     }
 
     const after = await ctx.store.getMeta();
-    const msg = summaryText(summary);
+    let msg = summaryText(summary);
+    if (msg === 'Нового нічого' && lines.length) {
+      msg = changes.meta.programs ? 'Програму оновлено' : changes.meta.goals ? 'Цілі оновлено' : changes.meta.receipts ? 'Дату отримання файлу оновлено' : 'Дані оновлено';
+    }
     let prefix = '';
     if (pkg.kind === 'backup') prefix = 'Копію відновлено. ';
     else if (plan.adopt) prefix = `Ваші записи тепер у картці «${plan.clientName}». `;
@@ -268,9 +276,9 @@ export function sendButton(ctx, clientId) {
 }
 
 /** Плашка «Давно не зберігали копію» — якщо понад 14 днів і є нові записи. */
-export async function backupBanner(ctx) {
+export async function backupBanner(ctx, allSessions = null) {
   const meta = await ctx.store.getMeta();
-  const sessions = await ctx.store.all('sessions', { withDeleted: true });
+  const sessions = allSessions ?? await ctx.store.all('sessions', { withDeleted: true });
   if (!backupDue(meta, sessions)) return null;
   return h('div', {
     class: 'card backup-banner', role: 'status',

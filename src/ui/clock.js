@@ -171,9 +171,11 @@ export function clockButton() {
 }
 
 /** Підхід на сьогодні записано — почати відпочинок (якщо «Запускати після кожного підходу» ввімкнено). */
-export function restAfterSet() {
+export function restAfterSet(seconds) {
   if (!state.auto) return false;
-  state.timer = timerRestart(state.timer, Date.now());
+  // Індивідуальна тривалість стосується тільки поточного відліку.
+  const duration = state.timer.duration;
+  state.timer = { ...timerRestart(state.timer, Date.now(), seconds), duration };
   changed();
   return true;
 }

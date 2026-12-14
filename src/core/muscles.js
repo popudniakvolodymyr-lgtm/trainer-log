@@ -42,11 +42,13 @@ export function muscleLoad(sessions, clientId, end, days) {
   const start = firstDay(end, days);
   const groups = Object.fromEntries(Object.keys(MUSCLES).map(key => [key, { count: 0, rows: new Map() }]));
   const other = { count: 0, rows: new Map() };
-  let total = 0;
+  let total = 0, warmups = 0;
   const dates = new Set();
   for (const s of sessions) {
     if (s.clientId !== clientId || s.deleted || s.date < start || s.date > end || s.equipmentId === 'eq-cardio') continue;
-    const count = (s.sets || []).filter(set => set?.reps > 0).length;
+    const strength = (s.sets || []).filter(set => set?.reps > 0);
+    const count = strength.filter(set => !set.warmup).length;
+    warmups += strength.length - count;
     if (!count) continue;
     const keys = groupsFor(s.exerciseId);
     if (keys.length) { total += count; dates.add(s.date); }
@@ -59,5 +61,5 @@ export function muscleLoad(sessions, clientId, end, days) {
       group.count += count;
     }
   }
-  return { start, end, groups, other, total, workouts: dates.size };
+  return { start, end, groups, other, total, warmups, workouts: dates.size };
 }

@@ -80,7 +80,7 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
     draw();
   }
   function draw() {
-    const { groups, other, start, total, workouts } = muscleLoad(sessions, clientId, end, days);
+    const { groups, other, start, total, warmups, workouts } = muscleLoad(sessions, clientId, end, days);
     buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(days === periods[i][0])));
     const range = (days === 1 ? '' : formatDate(start) + ' – ') + formatDate(end);
     function open(key) {
@@ -112,6 +112,7 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
     output.replaceChildren(
       h('section', { class: 'card mm-card' },
         h('div', { class: 'mm-total' }, h('strong', null, amount(total)), h('span', null, range)),
+        ...(warmups ? [h('p', { class: 'muted' }, 'Окремо розминка · ' + amount(warmups))] : []),
         h('div', { class: 'mm-figures' }, figure(front, groups, 'Спереду', open), figure(rear, groups, 'Ззаду', open)),
         h('div', { class: 'mm-legend', 'aria-label': 'Кількість підходів' },
           ['0', '1–5', '6–10', '11–15', '16+'].map((n, i) => h('span', { class: 'mm-' + i }, n))),
@@ -124,7 +125,7 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
       other.count ? h('button', { type: 'button', class: 'btn', onclick: () => open('other') },
         'Без групи · ' + amount(other.count)) : null,
       h('details', null, h('summary', null, 'Як рахуємо підходи'),
-        h('p', null, 'Один запис — один підхід, навіть коли вказані дві ваги. Окремі записи для лівої та правої сторони рахуємо окремо. Розминку враховуємо, якщо її записано.'),
+        h('p', null, 'Один запис — один підхід, навіть коли вказані дві ваги. Окремі записи для лівої та правої сторони рахуємо окремо. Позначені розминкові підходи рахуємо окремо, без зміни кольорів карти.'),
         h('p', null, 'Підхід додається до кожної основної групи вправи. Наприклад, присідання зараховуємо квадрицепсам і сідницям, а в підсумку — один раз. Допоміжні м’язи окремо не рахуємо.'),
         h('p', null, 'Кардіо й вправи без групи не входять у підсумок. Колір показує кількість підходів, без урахування ваги, повторень чи відновлення.')));
   }
