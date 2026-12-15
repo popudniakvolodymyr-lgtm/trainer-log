@@ -1,6 +1,6 @@
 import { today } from './model.js';
 
-export const catIcon = 'icons/icon-192.png';
+export const catIcon = 'icons/shtrykh-icon-192.png';
 export const catTitle = 'Штрих · твій кіт-тренер';
 const lines = [
   'Я вже двічі поспав, а ти досі на відпочинку між підходами?',

@@ -158,7 +158,7 @@ function renderTopbar(meta, route) {
       class: 'btn-icon', type: 'button', 'aria-label': 'Назад', disabled: atHome,
       onclick: () => goBack(meta),
     }, '‹'),
-    h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, h('img', { class: 'cat-logo', src: 'icons/icon-192.png', alt: '' }),
+    h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, h('img', { class: 'cat-logo', src: 'icons/shtrykh-icon-192.png', alt: '' }),
       h('span', null, 'Журнал тренера')),
     route.bare ? null : clockButton(),
     route.bare ? null : h('a', {

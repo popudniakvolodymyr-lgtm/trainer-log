@@ -72,3 +72,16 @@ test('index.html підключає всі три таблиці стилів, m
   assert.ok(!/(href|src)="\//.test(html), 'абсолютні шляхи в index.html');
   assert.match(html, /<html lang="uk">/);
 });
+
+test('Штрих на домашньому екрані й під час завантаження', () => {
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  const html = read('index.html');
+  for (const icon of manifest.icons) assert.match(icon.src, /^icons\/shtrykh-/);
+  assert.ok(manifest.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512'));
+  const touch = html.match(/rel="apple-touch-icon"[^>]*href="([^"]+)"/)[1];
+  assert.equal(touch, 'icons/shtrykh-apple-touch-icon.png');
+  const png = readFileSync(join(root, touch));
+  assert.equal(png.readUInt32BE(16), 180);
+  assert.equal(png.readUInt32BE(20), 180);
+  assert.ok(html.includes('src="icons/shtrykh-icon-512.png"'));
+});

@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="Журнал">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/shtrykh-icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/shtrykh-apple-touch-icon.png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="css/screens.css">
   <link rel="stylesheet" href="css/schemes.css">
@@ -22,7 +22,11 @@
 <body>
   <header id="topbar" class="topbar"></header>
   <main id="view" class="view" tabindex="-1">
-    <p class="muted loading">Завантаження…</p>
+    <div class="launch-screen" role="status">
+      <img src="icons/shtrykh-icon-512.png" width="136" height="136" alt="Штрих" fetchpriority="high">
+      <strong>Журнал тренера</strong>
+      <span>Штрих готує зал…</span>
+    </div>
   </main>
   <noscript><p class="screen">Для роботи програми потрібен JavaScript.</p></noscript>
 </body>

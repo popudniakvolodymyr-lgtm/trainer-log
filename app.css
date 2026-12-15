@@ -325,3 +325,15 @@ a { color: var(--primary); }
 }
 .approx { grid-column: 1 / -1; font-size: 0.86rem; color: var(--warn-text); background: var(--warn-bg); border-radius: 8px; padding: 3px 9px; justify-self: start; }
 .swatch { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0, 0, 0, 0.22); }
+
+.launch-screen {
+  min-height: 84vh; min-height: 84svh;
+  display: grid; place-content: center; justify-items: center;
+  gap: 8px; text-align: center;
+}
+.launch-screen img {
+  border-radius: 28%; margin-bottom: 12px;
+  box-shadow: 0 12px 28px rgba(8, 118, 92, .16);
+}
+.launch-screen strong { font-size: 1.55rem; letter-spacing: -.04em; }
+.launch-screen span { color: var(--muted); }

@@ -1,9 +1,8 @@
 // Збірка 3D-схем для «Гантелі» (12 вправ) у єдиному студійному стилі ¾ (3D-двигун з legs.js).
-// Зберігає контракт draw() для сумісності з реєстром і тестами; значок меню для групи дає index.js.
+// Повне зображення й мініатюра використовують спільний рендер.
 
-import { imageArt } from './svg.js';
 import {
-  P, camera, scene, render, box, beam, cyl, tube, sphere, person, vec,
+  P, artModule, box, beam, cyl, tube, sphere, person, vec,
 } from './legs.js';
 
 const { add, sub, mul, unit } = vec;
@@ -302,23 +301,9 @@ const DB_IMAGES = {
 };
 
 export const DUMBBELLS = Object.entries(BUILD).map(([id, cfg]) => {
-  let cached = null;
-  return {
-    id,
-    ADJUSTMENTS: [],
-    HINTS: {},
-    draw() {
-      if (!cached) {
-        const label = `Схема вправи з гантелями «${cfg.name}»`;
-        if (DB_IMAGES[id]) {
-          cached = imageArt(DB_IMAGES[id], label);
-        } else {
-          const S = scene(id, camera(cfg.view[0], cfg.view[1]), { mini: false });
-          cfg.build(S);
-          cached = render(S, label).svg;
-        }
-      }
-      return cached;
-    },
-  };
+  const mod = artModule({
+    id, label: `Схема вправи з гантелями «${cfg.name}»`,
+    image: DB_IMAGES[id], view: cfg.view, build: cfg.build,
+  });
+  return { ...mod, draw: () => mod.art() };
 });

@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 42;
+const CACHE_VERSION = 43;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -18,10 +18,10 @@ const PRECACHE = [
   'manifest.webmanifest',
   'css/schemes.css',
   'css/screens.css',
-  'icons/apple-touch-icon.png',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
+  'icons/shtrykh-apple-touch-icon.png',
+  'icons/shtrykh-icon-192.png',
+  'icons/shtrykh-icon-512.png',
+  'icons/shtrykh-icon-maskable-512.png',
   'images/schemes/ab-crunch.webp',
   'images/schemes/ab-rotation.webp',
   'images/schemes/assisted-dip.webp',

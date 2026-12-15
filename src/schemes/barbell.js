@@ -3,7 +3,7 @@
 // Модулі нового контракту (interfaces.md, «T08 — каркас схем»):
 //   { id, ADJUSTMENTS, HINTS, art({exerciseId, mini}) → SVG, MARKERS(exerciseId) → {[adj]: {x, y}}, PICKERS? }
 // Малюнок — ракурс ¾ (як тренажери ніг і кардіо; 3D-цеглинки — з legs.js): людина зі штангою у вправі,
-// без тексту й цифр. mini — один значок штанги (гриф з дисками) для всіх вправ, як значок гантелі.
+// без тексту й цифр. Мініатюри використовують ті самі рендери без міток.
 // Регулювання: «Хват» (narrow/normal/wide) — на жимах лежачи й на похилій, мітка на грифі біля кисті;
 // «Стійка» (classic/sumo) — на становій, мітка біля ніг. Вікна вибору: гриф з руками на трьох ширинах;
 // ноги й руки для класичної і сумо.
@@ -16,7 +16,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 
 /**
  * Значок меню: довгий гриф по діагоналі (ракурс ¾) з дисками на кінцях — щоб не плутався з
- * горизонтальною гантеллю «Гантелей». Один на всі вправи зі штангою.
+ * горизонтальною гантеллю «Гантелей». Резервний значок для вправ без схеми.
  */
 const iconPlate = (cx, cy, rx, ry) => `<ellipse cx="${r1(cx + 1.2)}" cy="${r1(cy - 0.7)}" rx="${rx}" ry="${ry}" fill="#262c2b"/>`
   + `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#3b4542"/>`;
@@ -449,7 +449,7 @@ const BB_IMAGES = {
 function barbellModule(slug) {
   const meta = META[slug];
   const img = BB_IMAGES[slug];
-  const m = artModule({
+  return artModule({
     id: `bb-${slug}`,
     label: `Схема вправи «${meta.name}»: людина зі штангою`,
     image: img ? img.href : null,
@@ -460,10 +460,6 @@ function barbellModule(slug) {
     PICKERS: meta.adj ? PICKERS_OF[meta.adj] : undefined,
     build(S) { BUILD[slug](S); },
   });
-  const full = m.art;
-  // значок меню — штанга, однаковий для всіх вправ (як гантеля в «Гантелях»)
-  m.art = ({ exerciseId = null, mini = false } = {}) => (mini ? BARBELL_ICON : full({ exerciseId, mini: false }));
-  return m;
 }
 
 export const SCHEMES = Object.keys(META).map(barbellModule);

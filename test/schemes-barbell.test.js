@@ -103,19 +103,19 @@ test('кожна схема штанги: ракурс ¾, людина зі ш�
   assert.equal(arts.size, 11, 'одинадцять різних малюнків');
 });
 
-test('значок: art({mini:true}) — штанга без людини для всіх bb-*; у меню «Штанга» — той самий значок', () => {
+test('кожна вправа зі штангою має мініатюру власного рендера', () => {
   const minis = new Set();
   for (const slug of Object.keys(SLUGS)) {
     const mini = mod(slug).art({ exerciseId: exOf(slug), mini: true });
     checkArt(mini, `bb-${slug}`, true, `${slug} mini`);
-    assert.ok(mini.includes('data-icon="barbell"'), `${slug}: значок штанги`);
-    assert.ok(!mini.includes('sc-person'), `${slug}: у значку людини немає`);
     const full = mod(slug).art({ exerciseId: exOf(slug), mini: false });
-    assert.ok(full.includes('<image ') || mini.length < full.length);
+    const src = 'images/schemes/bb-' + slug + '.webp';
+    assert.ok(mini.includes(src) && full.includes(src));
+    assert.ok(!mini.includes('data-marker'));
     assert.equal(equipmentIcon(eqOf(slug)), mini, `${slug}: значок меню`);
     minis.add(mini);
   }
-  assert.equal(minis.size, 1, 'усі вправи зі штангою — один значок');
+  assert.equal(minis.size, Object.keys(SLUGS).length);
 });
 
 test('MARKERS: хват — на жимах лежачи, стійка — на становій (у нижній частині, біля ніг); решта без міток', () => {

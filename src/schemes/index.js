@@ -194,14 +194,8 @@ const ICON_MACHINE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40
   + '<rect x="33.5" y="27" width="3" height="9" fill="#3b4542"/>'
   + '<rect x="3" y="35" width="42" height="2.5" rx="1.2" fill="#6f7c82"/></svg>';
 
-/**
- * Значок тренажера для кнопки меню (Q1): група «Гантелі» — значок гантелі (data-icon="dumbbell"),
- * група «Штанга» — значок штанги (data-icon="barbell", і для своєї вправи тренера в цій групі);
- * модуль з art — силует art({mini:true}) першої вправи; інакше (без схеми, старий модуль) — нейтральний значок.
- */
+// Для вправ без власної схеми залишаємо піктограму групи.
 export function equipmentIcon(equipment, sc = schemeFor(equipment), exerciseId = null) {
-  if (equipment && equipment.group === 'dumbbells') return ICON_DUMBBELL;
-  if (equipment && equipment.group === 'barbell') return BARBELL_ICON;
   if (isArt(sc)) {
     try {
       const ex = activeExercises(equipment)[0];
@@ -211,6 +205,8 @@ export function equipmentIcon(equipment, sc = schemeFor(equipment), exerciseId =
       console.error(err);
     }
   }
+  if (equipment && equipment.group === 'dumbbells') return ICON_DUMBBELL;
+  if (equipment && equipment.group === 'barbell') return BARBELL_ICON;
   return ICON_MACHINE;
 }
 

@@ -72,7 +72,7 @@ export function renderStart(container, ctx) {
   mount(container,
     h('div', { class: 'start' },
       h('div', { class: 'start-head' },
-        h('img', { src: 'icons/icon-192.png', alt: '', width: 72, height: 72, class: 'start-logo' }),
+        h('img', { src: 'icons/shtrykh-icon-192.png', alt: '', width: 72, height: 72, class: 'start-logo' }),
         h('h1', null, 'Журнал тренера'),
         h('p', { class: 'muted' }, 'Записи тренувань і налаштування тренажерів залу APOLLO NEXT 023. Дані зберігаються лише на цьому телефоні.')),
       h('div', { class: 'start-actions' },

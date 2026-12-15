@@ -333,23 +333,26 @@ test('PICKERS: наочність у вікні вибору отримує по
   assert.equal(pickerArt(SCHEMES['db-curl'], seat, 1), '', 'старі модулі PICKERS не мають');
 });
 
-test('значок у меню: силует art({mini:true}), гантеля для групи «Гантелі», нейтральний без схеми', () => {
+test('значок у меню: силует art({mini:true}), власні рендери гантелей, нейтральний без схеми', () => {
   const mod = testModule();
   const icon = equipmentIcon(testEq, mod);
   assert.deepEqual(mod.calls, [{ exerciseId: 'eq-t-a', mini: true }]);
   assert.ok(icon.includes('id="machine-mini-eq-t-a"'));
   assert.ok(!icon.includes('data-marker'), 'у значку без міток');
   const db = seedEquipment().filter((e) => e.group === 'dumbbells');
-  assert.ok(db.length > 3);
-  const dbIcons = new Set(db.map((e) => equipmentIcon(e)));
-  assert.equal(dbIcons.size, 1, 'усі гантелі — один значок');
-  const [dumbbell] = dbIcons;
-  assert.match(dumbbell, /^<svg[\s>][\s\S]*<\/svg>$/);
+  assert.equal(db.length, 12);
+  for (const eq of db) {
+    const icon = equipmentIcon(eq);
+    const src = 'images/schemes/' + eq.schemeId + '.webp';
+    assert.ok(icon.includes(src) && schemeFor(eq).draw().includes(src));
+    assert.ok(!icon.includes('data-marker'));
+  }
+  const dumbbell = equipmentIcon({ ...db[0], schemeId: null });
   assert.ok(dumbbell.includes('data-icon="dumbbell"'));
   const neutral = equipmentIcon({ ...byId['eq-01'], schemeId: null });
   assert.ok(neutral.includes('data-icon="machine"'));
   assert.notEqual(neutral, dumbbell);
-  assert.equal(equipmentIcon(byId['eq-03'], SCHEMES['db-curl']), neutral, 'старий модуль без art — нейтральний значок');
+  assert.equal(equipmentIcon(byId['eq-03'], { draw: () => '' }), neutral, 'старий модуль без art — нейтральний значок');
   // зламаний art не валить меню
   assert.equal(equipmentIcon(testEq, { id: 'x', art: () => { throw new Error('x'); } }), neutral);
   // для списку «Сьогодні» / «Календар» можна передати конкретну вправу тренажера
@@ -363,7 +366,7 @@ test('значок у меню: штанга для групи «Штанга»,
   const icon = equipmentIcon(own);
   assert.match(icon, /^<svg[\s>][\s\S]*<\/svg>$/);
   assert.ok(icon.includes('data-icon="barbell"'));
-  assert.equal(equipmentIcon({ ...own, id: 'eq-bb-bench', schemeId: 'bb-bench' }), icon, 'зі схемою — той самий значок');
+  assert.match(equipmentIcon({ ...own, id: 'eq-bb-bench', schemeId: 'bb-bench' }), /bb-bench\.webp/);
   const dumbbell = equipmentIcon(seedEquipment().find((e) => e.group === 'dumbbells'));
   assert.notEqual(icon, dumbbell);
   assert.notEqual(icon, equipmentIcon({ ...byId['eq-01'], schemeId: null }));
