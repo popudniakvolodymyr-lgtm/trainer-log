@@ -1,12 +1,15 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 40;
+const CACHE_VERSION = 42;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
   './',
   'index.html',
+  'push-worker.js',
+  'src/core/reminders.js',
+  'src/ui/reminders.js',
   'src/core/accuniq.js',
   'src/core/online.js',
   'src/ui/online.js',

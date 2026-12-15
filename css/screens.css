@@ -520,3 +520,27 @@
   .client-heading .btn { padding-inline: 9px; font-size: .85rem; }
   .client-heading h1 { font-size: 1.18rem; }
 }
+
+.topbar-title { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.topbar-title span { overflow: hidden; text-overflow: ellipsis; }
+.cat-logo { width: 34px; height: 34px; border-radius: 11px; }
+.cat-head, .cat-toast, .clock-signals { display: flex; align-items: center; gap: 12px; }
+.cat-head img, .cat-toast img { width: 58px; height: 58px; border-radius: 17px; flex: none; }
+.cat-head h2 { margin: 0; }
+.cat-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-weight: 650; }
+.cat-fields label, .cat-fields input, .cat-fields select { min-width: 0; width: 100%; box-sizing: border-box; }
+.cat-fields .input { margin-top: 6px; }
+.toast.cat-toast { border-radius: 22px; width: min(365px, calc(100% - 24px)); padding: 12px; text-align: left; white-space: normal; line-height: 1.35; }
+.cat-toast strong { color: #59ebbf; display: block; margin-bottom: 3px; }
+.clock-signals { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.clock-signals .clock-auto { margin: 0; gap: 6px; }
+.clock-signals button { font-size: .86rem; padding: 6px 10px; }
+@media (max-width: 400px) {
+  .topbar-title span { font-size: .88rem; }
+  .topbar:has(.has-time) .topbar-title span { display: none; }
+}
+@media (max-width: 350px) { .topbar .topbar-title span { display: none; } }
+
+body:has(.clock) .toast.cat-toast {
+  top: calc(10px + env(safe-area-inset-top)); bottom: auto; pointer-events: none;
+}

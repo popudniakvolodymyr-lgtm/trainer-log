@@ -13,6 +13,18 @@ export function pairing(code, id, role) {
   return { endpoint, secret, id, role };
 }
 
+export async function reminderRequest(link, data) {
+  const token = await hash('auth/' + link.secret);
+  const card = await hash('card/' + link.secret + '/' + link.id);
+  const response = await fetch(link.endpoint + '/v1/reminder/' + link.role, {
+    method: data ? 'PUT' : 'GET', headers: { Authorization: 'Bearer ' + token, 'X-Card': card },
+    body: data ? JSON.stringify(data) : undefined, cache: 'no-store', credentials: 'omit',
+    redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw Error('push');
+  return response.text();
+}
+
 // Ключ залишається на телефонах. Сервер одержує окремий похідний токен доступу.
 export async function exchange(store, link, active = () => true) {
   const { endpoint, secret, id, role } = link;

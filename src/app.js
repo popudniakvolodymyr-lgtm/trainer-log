@@ -1,3 +1,4 @@
+import { watchReminders } from './ui/reminders.js';
 import { watchOnline } from './ui/online.js';
 // Точка входу: відкриває сховище, маршрутизує за location.hash, реєструє service worker.
 //
@@ -157,7 +158,8 @@ function renderTopbar(meta, route) {
       class: 'btn-icon', type: 'button', 'aria-label': 'Назад', disabled: atHome,
       onclick: () => goBack(meta),
     }, '‹'),
-    h('a', { class: 'topbar-title', href: home }, 'Журнал тренера'),
+    h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, h('img', { class: 'cat-logo', src: 'icons/icon-192.png', alt: '' }),
+      h('span', null, 'Журнал тренера')),
     route.bare ? null : clockButton(),
     route.bare ? null : h('a', {
       class: 'btn-icon', href: '#/settings', 'aria-label': 'Налаштування',
@@ -207,6 +209,7 @@ async function render() {
   const v = view();
   v.dataset.screen = route.name;
   mount(v, container);
+  document.dispatchEvent(new Event('journal-render'));
   v.focus({ preventScroll: true });
   const y = shown && Number.isFinite(shown.scrollY) ? shown.scrollY : 0;
   window.scrollTo(0, y);
@@ -233,6 +236,7 @@ async function main() {
   await render();
   watchServiceWorker();
   watchOnline(store, render);
+  watchReminders(store);
 }
 
 // У node (тести nav.test.js) лише чисті функції маршрутів — без запуску програми.

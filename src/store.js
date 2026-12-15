@@ -243,6 +243,20 @@ export async function openStore({
       return store.put(kind, { ...cur, deleted: true });
     },
 
+    async reminder() {
+      return req(db.transaction(META).objectStore(META).get('catReminder'));
+    },
+
+    // Спільне для вкладок і service worker, без передачі налаштувань у файлах.
+    async setReminder(next, expected) {
+      const tx = db.transaction(META, 'readwrite');
+      const os = tx.objectStore(META);
+      if (expected && JSON.stringify(await req(os.get('catReminder'))) !== JSON.stringify(expected)) return false;
+      os.put(next, 'catReminder');
+      await done(tx);
+      return true;
+    },
+
     async links() {
       return (await req(db.transaction(META).objectStore(META).get('links'))) || [];
     },
@@ -330,6 +344,7 @@ export async function openStore({
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
       const meta = { ...DEFAULT_META(), ...(snap.meta || {}), deviceId: cur.deviceId };
+      tx.objectStore(META).delete('catReminder');
       tx.objectStore(META).delete('links');
       tx.objectStore(META).delete(UNDO);
       tx.objectStore(META).delete(SET_UNDO);
@@ -351,6 +366,7 @@ export async function openStore({
     async clearAll() {
       const cur = (await getMeta()) || DEFAULT_META();
       const tx = db.transaction([META, ...KINDS], 'readwrite');
+      tx.objectStore(META).delete('catReminder');
       tx.objectStore(META).delete('links');
       tx.objectStore(META).delete(UNDO);
       tx.objectStore(META).delete(SET_UNDO);

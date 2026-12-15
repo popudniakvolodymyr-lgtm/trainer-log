@@ -1,8 +1,8 @@
+import { catPopup, systemNotice } from './reminders.js';
 // Таймер відпочинку й секундомір: кнопка в шапці й панель з двома вкладками.
 // Стан один на програму (переходи між екранами відлік не зупиняють) і лежить у localStorage цього
 // телефона — це не дані тренувань, у файл обміну й копію він не йде. Логіка часу — src/core/timer.js.
-// Сигнал у кінці: звук, вібрація (де є) і повідомлення. Програма у згорнутому стані не може ні
-// дзвонити, ні показувати сповіщення — тому під час відліку екран не гасне (Wake Lock, де є).
+// У фоні браузер може зупинити відлік, тому запитуємо Wake Lock на час відпочинку.
 
 import { h, sheet, toast } from './dom.js';
 import {
@@ -39,14 +39,17 @@ function save() {
 
 // --- сигнал ---------------------------------------------------------------------------------
 
+const signalKey = 'trainer-log:signals';
+const signals = { sound: true, vibration: true };
+try { Object.assign(signals, JSON.parse(localStorage.getItem(signalKey))); } catch { /* типові значення */ }
 let audio = null;
 /** Звук дозволено лише після дотику — готуємо його при першому ж натиску в програмі. */
 function unlockAudio() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx || !signals.sound) return;
     audio = audio || new Ctx();
-    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    if (audio.state !== 'running') return audio.resume().catch(() => {});
   } catch { /* без звуку — лишаються вібрація й повідомлення */ }
 }
 
@@ -68,12 +71,32 @@ function beep() {
   }
 }
 
-function signal() {
-  beep();
+function signal(test = false) {
+  try { if (signals.sound) beep(); } catch { /* вібрація окремо */ }
   try {
-    if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 450]);
+    if (signals.vibration && navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 450]);
   } catch { /* вібрації немає (iPhone) */ }
-  toast('Час відпочинку вийшов', { duration: 4000 });
+  const body = test ? (!signals.sound && !(signals.vibration && navigator.vibrate) ? 'Лише повідомлення. Тихо, як кіт.' : 'Раз, два, три. Чутно мене?') : 'Перерва скінчилась. Клади телефон, бери гантелі!';
+  catPopup(body, test ? 'Штрих · перевірка' : 'Час наступного підходу');
+  if (document.hidden && !test) systemNotice(body, 'cat-rest', true);
+}
+
+function signalControls() {
+  const toggle = (key, label, disabled = false) => {
+    const input = h('input', { type: 'checkbox', id: 'clock-' + key, class: 'clock-check', disabled,
+      checked: !disabled && signals[key], onchange: () => {
+        signals[key] = input.checked;
+        if (key === 'sound' && input.checked) unlockAudio();
+        try { localStorage.setItem(signalKey, JSON.stringify(signals)); } catch { /* лише зараз */ }
+      } });
+    return h('label', { class: 'clock-auto' }, input, label);
+  };
+  return h('div', { class: 'clock-signals' }, toggle('sound', 'Звук'),
+    toggle('vibration', 'Вібрація', !navigator.vibrate),
+    h('button', { class: 'btn', type: 'button', id: 'clock-test', onclick: async () => {
+      await unlockAudio();
+      signal(true);
+    } }, 'Перевірити'));
 }
 
 // --- екран не гасне, поки йде відлік ----------------------------------------------------------
@@ -163,7 +186,9 @@ export function clockButton() {
       syncWakeLock();
     });
     // Звук у кінці відліку можливий лише після дотику: готуємо його заздалегідь, коли він може знадобитись.
-    document.addEventListener('pointerdown', () => { if (state.auto || isActive()) unlockAudio(); }, { passive: true });
+    for (const event of ['pointerdown', 'touchend', 'keydown', 'click']) {
+      document.addEventListener(event, () => { if (state.auto || isActive()) unlockAudio(); }, { passive: true });
+    }
     changed();
   }
   paintButton(Date.now());
@@ -235,8 +260,10 @@ function openClock() {
     return [
       display, presets, adjust, main, reset,
       h('label', { class: 'clock-auto', for: 'clock-auto' }, auto, h('span', null, 'Запускати після кожного підходу')),
+      signalControls(),
       h('p', { class: 'muted clock-note' },
-        'Сигнал пролунає, поки програма відкрита на екрані — під час відліку екран не гасне.'),
+        (navigator.vibrate ? '' : 'Цей браузер не підтримує вібрацію. ') +
+        'Залиште журнал на екрані. У фоні телефон може призупинити таймер.'),
     ];
   }
 

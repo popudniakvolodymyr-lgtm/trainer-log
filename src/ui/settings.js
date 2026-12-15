@@ -1,3 +1,4 @@
+import { reminderCard, stopPush } from './reminders.js';
 // Екран «Налаштування»: роль, місце під обмін файлами й копію, про програму.
 
 import { h, mount, toast, sheet, confirmDialog } from './dom.js';
@@ -88,6 +89,7 @@ export async function changeRole(ctx, { ask = askRoleChange } = {}) {
   info.days = trainingDays(state.sessions);
   const any = Object.values(info).some((n) => n > 0);
   if (any && !(await ask(info, ctx))) return false;
+  await stopPush(ctx.store);
   await ctx.store.clearAll();
   ctx.navigate('#/start');
   return true;
@@ -197,10 +199,11 @@ export async function renderSettings(container, ctx) {
         h('p', { class: 'muted' }, meta.lastBackupAt
           ? `Остання копія: ${dateOf(meta.lastBackupAt)}`
           : 'Копію ще не зберігали.')),
+      role ? await reminderCard(ctx) : null,
       equipmentBlock,
       h('section', { class: 'card' },
         h('h2', null, 'Про програму'),
-        h('p', null, 'Усі дані — лише на цьому телефоні, без реєстрації й інтернету.'),
+        h('p', null, 'Журнал працює офлайн. Онлайн-обмін і сповіщення підключаються окремо.'),
         h('p', { class: 'muted' }, persisted === true
           ? 'Браузер не стиратиме дані програми.'
           : 'Браузер може очистити дані, якщо забракне місця, — зберігайте копію.')),

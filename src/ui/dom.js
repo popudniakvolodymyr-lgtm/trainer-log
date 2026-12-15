@@ -55,6 +55,7 @@ export function toast(text, { duration = 2600 } = {}) {
     el = h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' });
     document.body.append(el);
   }
+  el.classList.remove('cat-toast');
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(toastTimer);

@@ -35,7 +35,9 @@ export function watchServiceWorker() {
     if (controlled) showUpdateBar();
     controlled = true;
   });
-  sw.register('./sw.js').then((reg) => {
+  // Старі інсталяції оновлюють класичний sw.js. Модуль підключає і його, і Web Push.
+  sw.register('./push-worker.js', { type: 'module', updateViaCache: 'none' })
+    .catch(() => sw.register('./sw.js')).then((reg) => {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') reg.update().catch(() => { /* без мережі — наступного разу */ });
     });

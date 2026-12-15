@@ -351,8 +351,53 @@ async function exerciseStore(reports, code) {
   await exchange(db, (await db.links())[0]);
   check((await listSessions(db, 'c', { exerciseId: bench.exerciseId }))[0].sets[0].weight === 40, 'підхід через сервер');
   other.close();
+  const { clockButton, restAfterSet } = await import('/src/ui/clock.js');
+  const calls = [];
+  Object.defineProperty(navigator, 'vibrate', { value: sequence => calls.push(sequence) });
+  window.AudioContext = class {
+    state = 'running';
+    currentTime = 0;
+    createOscillator() {
+      const osc = { frequency: {}, connect: g => g, start: () => calls.push(osc.frequency.value), stop() {} };
+      return osc;
+    }
+    createGain() { return { connect() {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } }; }
+  };
+  const clock = clockButton();
+  root.replaceChildren(clock);
+  clock.click();
+  document.querySelector('#clock-test').click();
+  await Promise.resolve();
+  check(JSON.stringify(calls) === '[880,880,1175,[250,120,250,120,450]]', 'перевірка сигналу');
+  document.querySelector('#clock-sound').click();
+  calls.length = 0;
+  restAfterSet(5);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5010;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  Date.now = realNow;
+  check(calls.length === 1 && Array.isArray(calls[0]) && document.querySelector('.cat-toast img'), 'один сигнал без звуку');
+  document.querySelector('#clock-reset').click();
+  document.querySelector('#clock-vibration').click();
+  document.querySelector('#clock-test').click();
+  await Promise.resolve();
+  check(calls.length === 1, 'вимкнено обидва сигнали');
+  document.querySelector('.sheet-head button').click();
+  await closed();
+  const { reminderCard } = await import('/src/ui/reminders.js');
+  root.replaceChildren(await reminderCard({ store: db, meta: await db.getMeta() }));
+  root.querySelector('#cat-settings select').value = 'c';
+  root.querySelector('#cat-settings input[type=checkbox]').click();
+  root.querySelector('#cat-save').click();
+  await waitFor('#cat-save:not([disabled])');
+  const prefs = await db.reminder();
+  check(prefs?.enabled && prefs.id === 'c' && prefs.days === 3, 'налаштування нагадувань');
+  check(await db.setReminder({ ...prefs, shown: today() }, prefs), 'перше нагадування');
+  check(!await db.setReminder({ ...prefs, shown: today() }, prefs), 'друга вкладка не дублює нагадування');
   check((await db.links()).length === 1 && !JSON.stringify(await db.snapshot()).includes(code.split('#')[1]), 'ключі поза копією');
   await db.clearAll();
+  check(!await db.reminder(), 'нагадування після зміни ролі');
   check(!(await db.links()).length, 'канали очищено');
   check(!await db.lastImport() && !(await db.all('sessions')).length, 'зміна ролі');
   db.close();

@@ -1,3 +1,4 @@
+import { stopPush } from './reminders.js';
 import { h, sheet, toast, confirmDialog } from './dom.js';
 import { exchange, pairing } from '../core/online.js';
 
@@ -85,7 +86,14 @@ export function onlineButton(ctx, client) {
           if (!await confirmDialog('Зупинити обмін на цьому телефоні? Щоб видалити канал, відкличте код на сервері.', { ok: 'Відключити' })) return;
           if (running.has(id)) return toast('Дочекайтеся завершення обміну');
           const current = (await store.links()).find(l => l.id === id);
-          if (current?.secret === link.secret) await store.changeLink(id, null, current);
+          if (current?.secret === link.secret) {
+            const prefs = await store.reminder();
+            if (prefs?.push && prefs.id === id) {
+              await stopPush(store);
+              await store.setReminder({ ...prefs, push: false, scheduled: null }, prefs);
+            }
+            await store.changeLink(id, null, current);
+          }
           panel.close();
         }));
         return;
