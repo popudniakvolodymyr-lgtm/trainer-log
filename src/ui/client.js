@@ -138,7 +138,7 @@ function equipmentMenu({ store, meta, clientId, equipment: all, sessions, settin
     const target = ex || eq.exercises.find(e => !e.deleted);
     const current = values.get(target?.id);
     if (!current) return null;
-    const labels = adjustmentRows(eq, current, null, target.id).filter(r => r.set);
+    const labels = adjustmentRows(eq, current, null, target.id).filter(r => r.set || r.outOfRange);
     if (!labels.length) return null;
     return h('span', { class: 'eq-settings' }, labels.map(row =>
       h('span', null, row.label + ' · ' + row.value, row.approx

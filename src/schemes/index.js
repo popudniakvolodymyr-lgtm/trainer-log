@@ -2,7 +2,7 @@
 //
 // renderScheme(container, equipment, exerciseId, values, opts)
 //   values: {[adjustmentId]: value} | null/undefined → прочитати зі opts.store (клієнт + вправа).
-//   opts: { store, clientId, role, onPick(adjustmentId), onChange(setting), scheme? }
+//   opts: { store, clientId, role, onPick(adjustmentId), onVerify(adjustment), onChange(setting), scheme? }
 //     • є store і clientId — натиск на мітку чи рядок списку відкриває нижню панель вибору,
 //       значення зберігається як Setting (by = role) і схема перемальовується на місці;
 //       після збереження викликається onChange(setting), якщо передано.
@@ -122,8 +122,12 @@ export function adjustmentRows(equipment, values = {}, sc = null, exerciseId = n
   return activeAdjustments(equipment).map((a) => {
     const v = values ? values[a.id] : undefined;
     const marker = markers[a.id] ? markerColor(k++) : null;
+    // На стару дату або після обміну шкала може бути коротшою за збережену позицію.
+    // Не позначаємо її на малюнку, але показуємо записане число.
+    const outOfRange = a.kind === 'positions' && Number.isInteger(Number(v)) && Number(v) > a.count;
     return {
-      id: a.id, label: a.label, value: valueLabel(a, v), set: isSet(a, v),
+      id: a.id, label: a.label, value: outOfRange ? v + ' · поза шкалою' : valueLabel(a, v),
+      set: isSet(a, v), outOfRange,
       approx: !!(a.approx || a.unknown), marker, adjustment: a,
     };
   });
@@ -229,7 +233,7 @@ function swatchOf(adjustment, value) {
  * Список регулювань «Сидіння — 3» з поточними значеннями і ⚠; натиск → onPick(adjustmentId).
  * scheme/exerciseId — щоб показати крапку кольору мітки на малюнку.
  */
-export function renderAdjustmentList(equipment, values = {}, { onPick, only = null, scheme = null, exerciseId = null } = {}) {
+export function renderAdjustmentList(equipment, values = {}, { onPick, onVerify, only = null, scheme = null, exerciseId = null } = {}) {
   let rows = adjustmentRows(equipment, values, scheme, exerciseId);
   if (only) rows = rows.filter((r) => only.includes(r.id));
   if (!rows.length) {
@@ -238,9 +242,11 @@ export function renderAdjustmentList(equipment, values = {}, { onPick, only = nu
   return h('ul', { class: 'adj-list scheme-adjs' }, rows.map((r) => {
     const a = r.adjustment;
     const v = values[a.id];
-    return h('li', null,
+    const verify = r.approx && a.kind === 'positions' && onVerify;
+    const wrap = a.label.length + r.value.length > 27 || (verify && !r.set) || a.id === 'handle';
+    return h('li', { class: verify ? 'adj-with-check' : null },
       h('button', {
-        class: `adj-item${r.set ? '' : ' is-empty'}`,
+        class: `adj-item${r.set ? '' : ' is-empty'}${wrap ? ' adj-wrap' : ''}`,
         type: 'button',
         dataset: { adj: a.id },
         'aria-label': `${a.label}: ${r.value}${r.approx ? ` (${APPROX_TEXT})` : ''}`,
@@ -251,7 +257,9 @@ export function renderAdjustmentList(equipment, values = {}, { onPick, only = nu
       h('span', { class: 'adj-value' },
         r.set && a.id === 'handle' ? optionPicture(equipment, a, v, 'small', scheme) : swatchOf(a, v),
         r.value),
-      r.approx ? h('span', { class: 'adj-warn', title: APPROX_TEXT, 'aria-hidden': 'true' }, '⚠') : null));
+      r.approx && !verify ? h('span', { class: 'adj-warn', title: APPROX_TEXT, 'aria-hidden': 'true' }, '⚠') : null),
+      verify ? h('button', { class: 'btn adj-verify', type: 'button', dataset: { verify: a.id },
+        'aria-label': 'Уточнити шкалу · ' + a.label, onclick: () => onVerify(a) }, '⚠ Уточнити') : null);
   }));
 }
 
@@ -363,7 +371,8 @@ export function renderScheme(container, equipment, exerciseId, values, opts = {}
   function paint() {
     const sc = scheme();
     const adjs = activeAdjustments(equipment);
-    const list = () => renderAdjustmentList(equipment, state.values, { onPick: pick, scheme: sc, exerciseId: exId });
+    const list = () => renderAdjustmentList(equipment, state.values, { onPick: pick, scheme: sc, exerciseId: exId,
+      onVerify: role === 'trainer' && canSave ? opts.onVerify : null });
     if (!sc) {
       mount(container, h('div', { class: 'scheme scheme-placeholder' },
         h('p', { class: 'scheme-missing' }, MISSING_TEXT),

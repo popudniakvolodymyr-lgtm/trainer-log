@@ -45,6 +45,17 @@
   .scheme-adjs .adj-item { padding: 8px; gap: 7px; }
   .scheme-adjs .adj-item .adj-value { padding-inline: 6px; font-size: 1rem; }
 }
+.adj-with-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.adj-with-check .adj-verify {
+  color: var(--warn-text); background: var(--warn-bg); border: 0; box-shadow: none;
+  min-height: 44px; padding: 6px 9px; font-size: .87rem; font-weight: 700;
+}
+.scheme-adjs .adj-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 6px; }
+.adj-wrap .adj-label { grid-column: 2; grid-row: 1; }
+.adj-wrap .adj-value { grid-column: 2 / -1; grid-row: 2; max-width: 100%; justify-self: start; }
+.adj-wrap .adj-warn { grid-column: 3; grid-row: 1; }
+.adj-wrap .adj-dot { grid-column: 1; grid-row: 1; }
+.verify-scale strong, .verify-scale .field-error { overflow-wrap: anywhere; }
 .past-settings { display: grid; gap: 6px; background: var(--primary-soft); padding: 12px; border-radius: 14px; margin-block: 12px; }
 .past-settings .btn { min-height: 44px; }
 .scheme-adjs .adj-value {

@@ -315,6 +315,9 @@ test('список під малюнком: усі активні регулюв
     ['grip', 'Хват', 'Верх', true, false],
     ['mine', 'Своє тренера', 'не вибрано', false, false],
   ]);
+  const outside = adjustmentRows(testEq, { seat: 31 }, testModule(), 'eq-t-a')[0];
+  assert.equal(outside.value, '31 · поза шкалою');
+  assert.equal(outside.set, false);
   assert.equal(rows[0].marker, markerColor(0));
   assert.equal(rows[1].marker, markerColor(1));
   assert.equal(rows[2].marker, null, 'без мітки на малюнку — без кольору');

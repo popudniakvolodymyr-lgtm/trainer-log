@@ -41,6 +41,46 @@ function inlineEdit({ value = '', placeholder = '', button = 'Зберегти',
   return form;
 }
 
+function positionInput(a, onSave) {
+  const pending = a.unknown || a.approx;
+  return inlineEdit({
+    value: pending ? '' : a.count, placeholder: pending ? 'Кількість позицій' : '', type: 'number',
+    label: 'Кількість позицій', button: pending ? 'Уточнити' : 'Позицій',
+    inputAttrs: { min: 2, max: 30, inputmode: 'numeric' }, onSave,
+  });
+}
+
+// Шкала спільна для всіх карток. Поточну позицію людини тут не змінюємо.
+export function verifyScale(ctx, equipment, adjustment, onSaved) {
+  if (ctx.meta.role !== 'trainer' || adjustment.kind !== 'positions' ||
+      !(adjustment.approx || adjustment.unknown)) return;
+  const error = h('p', { class: 'field-error', role: 'alert' });
+  let busy = false;
+  const form = positionInput(adjustment, async value => {
+    if (busy) return;
+    busy = true;
+    try {
+      const next = setPositionCount(equipment, adjustment.id, value);
+      await ctx.store.put('equipment', next, { expected: equipment });
+    } catch (err) {
+      error.textContent = err instanceof RangeError || err.message?.startsWith('Кількість позицій')
+        ? err.message : 'Не вдалося зберегти. Перевірте шкалу та спробуйте ще раз.';
+      busy = false;
+      return;
+    }
+    if (panel.el.isConnected) {
+      panel.close();
+      await onSaved();
+    }
+    toast('Шкалу уточнено');
+  });
+  const panel = sheet(h('div', { class: 'stack verify-scale' },
+    h('strong', null, equipment.name + ' · ' + adjustment.label),
+    h('p', null, 'Порахуйте всі положення на тренажері. Введіть загальну кількість для всіх клієнтів.'),
+    h('small', { class: 'muted' }, 'Вибрана позиція клієнта залишиться без змін.'),
+    form, error), { title: 'Уточнити шкалу' });
+}
+
 const kindText = (a) => {
   if (a.id === 'handle') return 'Ручка — 5 малюнків';
   if (a.kind === 'positions') return `Позиції 1…${a.count}`;
@@ -106,11 +146,7 @@ function openEditor(store, initial, onDone) {
           h('p', { class: 'eq-sub' }, 'Подивились у залі — впишіть точну кількість позицій, позначка зникне.'));
       }
       const error = h('p', { class: 'field-error', role: 'alert' });
-      parts.push(inlineEdit({
-        value: a.count, type: 'number', label: 'Кількість позицій', button: a.unknown || a.approx ? 'Уточнити' : 'Позицій',
-        inputAttrs: { min: 2, max: 30, inputmode: 'numeric' },
-        onSave: (v) => commit((e) => setPositionCount(e, a.id, v), 'Кількість позицій збережено', error),
-      }), error);
+      parts.push(positionInput(a, v => commit(e => setPositionCount(e, a.id, v), 'Кількість позицій збережено', error)), error);
     } else if (a.id === 'handle') {
       parts.push(h('div', { class: 'eq-kind' }, live(a.options).map((o) => h('span', { class: 'opt-pic opt-pic-small', title: o.label, html: handleIcon(o.id, { width: 54, height: 36 }) }))));
     } else {

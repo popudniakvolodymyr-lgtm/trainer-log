@@ -7,6 +7,7 @@ import { benchButton } from './bench.js';
 
 import { h, mount, toast, sheet, confirmDialog } from './dom.js';
 import { formatDate, formatSetLine, weightStep, today, exerciseWeightMode, choiceAdjustments } from '../core/model.js';
+import { verifyScale } from './equipment.js';
 import { exerciseChart } from './chart.js';
 import { settingEvents } from '../core/revisions.js';
 import { renderScheme, valueLabel } from '../schemes/index.js';
@@ -226,7 +227,7 @@ export async function renderExercise(container, ctx) {
         if (day === todayStr && set.adj) {
           await saveChoices(store, { ...common, adj: set.adj, by: role });
         }
-        current = await listSessions(store, client.id, { exerciseId: exercise.id });
+        current = await listSessions(store, client.id, { exerciseId: exercise.id, equipmentId: equipment.id });
         await stay(y);
         return previousRecords && [...recordKeys(current)].some(key => !previousRecords.has(key));
       },
@@ -280,7 +281,7 @@ export async function renderExercise(container, ctx) {
       await stay(y);
     } catch (err) {
       console.error(err);
-      toast('Не вдалося видалити. Спробуйте ще раз.');
+      toast(/^(Підхід|Запис) уже/.test(err.message) ? err.message : 'Не вдалося видалити. Спробуйте ще раз.');
     } finally {
       deleting = false;
     }
@@ -293,7 +294,7 @@ export async function renderExercise(container, ctx) {
   const historyOfSettings = () => showSettingsHistory(store, client.id, equipment, exercise.id, logDate);
   renderScheme(schemeBox, equipment, exercise.id, values, past
     ? { onPick: historyOfSettings }
-    : { store, clientId: client.id, role });
+    : { store, clientId: client.id, role, onVerify: a => verifyScale(ctx, equipment, a, stay) });
   const chartBox = h('div', { class: 'chart-box' });
   exerciseChart(chartBox, { weightMode, sessions, choices, end: todayStr, line });
 

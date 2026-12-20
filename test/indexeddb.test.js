@@ -226,6 +226,16 @@ async function exerciseStore(reports, code) {
   await sheetHistorySettled();
   check(history.state.view.tab === 'muscles' && history.state.view.loadDays === 1, 'стан карти');
   await renderExercise(root, ctx);
+  const verify = root.querySelector('[data-verify=seat]');
+  check(verify, 'тренер бачить звірку шкали поруч із вправою');
+  verify.click();
+  const countInput = await waitFor('.verify-scale input');
+  check(countInput.value === '', 'приблизне число не підставлено як перевірене');
+  document.querySelector('.sheet-head button').click();
+  await sheetHistorySettled();
+  await renderExercise(root, { ...ctx, meta: { ...ctx.meta, role: 'client', clientId: 'c' } });
+  check(!root.querySelector('.adj-verify') && root.querySelector('.adj-warn'), 'клієнт бачить лише попередження');
+  await renderExercise(root, ctx);
   document.querySelector('#settings-history').click();
   check((await waitFor('.sheet-body')).textContent.includes('скинуто'), 'очищення в історії');
   document.querySelector('.sheet-head button').click();
