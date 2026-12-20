@@ -83,7 +83,7 @@ function segmented(label, options, value, onChange) {
 export function openSetForm({
   weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
   date: givenDate = null, initialFor = null, deleteText = 'Видалити цей підхід?',
-  clientName, contextFor, line, comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
+  clientName, contextFor, creditFor = null, line, comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
 }) {
   const isNew = !onDelete;
   // Новий підхід: рядок «Дата: сьогодні» (вибір дати, майбутнє заборонено). Зміна дати — підстановка
@@ -328,6 +328,28 @@ export function openSetForm({
   }
 
   const warmup = h('input', { type: 'checkbox', checked: !isNew && given?.warmup === true });
+  const creditBox = h('div', { class: 'plan-credit', hidden: true });
+  let credit = !isNew ? given?.planFor : null;
+  function showCredit() {
+    creditBox.hidden = true;
+    if (!creditFor || warmup.checked) { credit = null; return; }
+    const offers = creditFor(date);
+    if (!offers.length) { credit = null; return; }
+    creditBox.hidden = false;
+    const buttons = offers.map(({ target, label }) => {
+      const checked = credit?.date === target.date && credit.exerciseId === target.exerciseId;
+      const input = h('input', { type: 'checkbox', checked, name: 'planFor', value: target.exerciseId,
+        onchange: () => {
+          credit = input.checked ? target : null;
+          for (const other of creditBox.querySelectorAll('input')) if (other !== input) other.checked = false;
+          updateContext();
+        } });
+      return h('label', { class: 'gym-check' }, input, h('span', null, label));
+    });
+    if (credit && !buttons.some(b => b.querySelector('input').checked)) credit = null;
+    creditBox.replaceChildren(...buttons);
+  }
+  function updateContext() { context.textContent = contextFor?.(date, credit) || ''; }
   const compareBox = h('div', { class: 'log-previous' });
   const save = h('button', { class: 'btn btn-primary btn-big', type: 'submit' });
   let pick = null;
@@ -355,7 +377,8 @@ export function openSetForm({
     updateLabel();
   }
   refreshComparison = () => {
-    context.textContent = contextFor?.(date) || '';
+    showCredit();
+    updateContext();
     if (!comparisonFor) { updateLabel(); return; }
     const match = comparisonFor(date, { leg, adj: chosen, warmup: warmup.checked }, (set, day, n) => {
       edited.clear();
@@ -385,6 +408,7 @@ export function openSetForm({
     busy = true;
     try {
       if (weightMode !== 'cardio' && warmup.checked) set.warmup = true;
+      if (!set.warmup && credit) set.planFor = { ...credit };
       const record = await onSave(set, date);
       if (record) toast('🏆 Новий особистий рекорд!', { duration: 3600 });
       else if (date && date !== todayStr) toast(`Записано на ${formatDate(date)}`);
@@ -393,6 +417,7 @@ export function openSetForm({
       // «Додати ще»: оцінку ставлять кожному підходу окремо — смайлик скинуто, решта лишається.
       else {
         edited.clear();
+        credit = null;
         warmup.checked = false;
         feel = null;
         paintFeel();
@@ -413,6 +438,7 @@ export function openSetForm({
   },
   h('div', { class: 'log-meta' }, context, dateRow),
   h('div', { class: 'log-fields' },
+    creditBox,
     comparisonFor ? compareBox : null,
     legRows,
     rows,

@@ -180,6 +180,22 @@
 .log-heading { display: grid; gap: 3px; overflow-wrap: anywhere; }
 .log-heading small { color: #9cebd5; font-size: .85rem; font-weight: 600; }
 .set-sheet .sheet-body, .log-form { display: flex; flex-direction: column; min-height: 0; gap: 0; }
+.continue-plan, .plan-finished {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0;
+  background: var(--primary-soft); color: var(--primary); text-decoration: none; padding: 10px 13px;
+  line-height: 1.2; font-size: .92rem; border-radius: 15px; overflow-wrap: anywhere;
+}
+.continue-plan small, .plan-selection small { display: block; color: var(--muted); font-size: .8rem; }
+.continue-plan strong { display: block; color: var(--text); margin-top: 2px; }
+.continue-plan b { flex: none; font-size: .86rem; }
+.plan-preview { display: grid; gap: 5px; }
+.plan-selection { display: flex; gap: 3px; align-items: center; font-size: .93rem; padding-block: 4px; }
+.plan-selection > span { flex: 1; overflow-wrap: anywhere; }
+.plan-selection .btn { padding: 2px; min-height: 44px; width: 44px; }
+.choose-today { margin-bottom: 15px; }
+.plan-credit { padding: 6px 10px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); font-size: .92rem; font-weight: 680; }
+.history-credit { display: block; color: var(--primary); font-size: .8rem; }
+.plan-substituted { color: var(--primary); font-weight: 650; }
 .log-meta {
   display: flex; align-items: center; justify-content: space-between; gap: 4px;
   font-weight: 700; font-size: .89rem; padding: 0 12px; background: #0d413a; color: white; flex: none;

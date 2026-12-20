@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seedEquipment } from '../src/core/catalog.js';
 import { buildPackage, parsePackage, applyImport } from '../src/core/sync.js';
-import { weekday, week, planProgress, validProgram, programOptions } from '../src/core/program.js';
+import { weekday, week, planProgress, substitutionOptions, validProgram, programOptions } from '../src/core/program.js';
 import { analyse, compareSets, periodStats } from '../src/core/stats.js';
 
 const eq = seedEquipment();
@@ -83,4 +83,48 @@ test('рекорди за різні дні, без нічиїх, протива
   assert.equal(data.records.find(r => r.type === 'assist').value, 40);
   assert.equal(data.records.find(r => r.type === 'pullups').value, 7);
   assert.equal(analyse([row([set], prev), row([set])], eq, date).records.length, 0);
+});
+
+test('заміна закриває один пункт на вибрану дату, фізична історія і розминка окремо', () => {
+  const machine = { ...lift, equipmentId: 'eq-02', exerciseId: 'eq-02-a' };
+  const main = { ...lift, sets: 3 };
+  const days = week();
+  days[weekday(date)] = [main, machine];
+  const meta = { programs: { c: { days } }, alternatives: { c: { rules: { [lift.exerciseId]: [machine.exerciseId] } } } };
+  const sessions = [row([set, set, { ...set, warmup: true }])];
+  const offers = () => substitutionOptions(meta, 'c', date, machine.exerciseId, false, sessions);
+  assert.equal(offers()[0].remaining, 1);
+  assert.equal(substitutionOptions(meta, 'c', date, 'other', false, sessions).length, 0);
+  assert.equal(substitutionOptions(meta, 'c', date, machine.exerciseId, true, sessions).length, 0);
+  const planFor = { equipmentId: main.equipmentId, exerciseId: main.exerciseId, date };
+  const saved = { reps: 10, weight: 30, planFor };
+  sessions.push(row([saved, { ...saved, warmup: true }], date, machine.equipmentId));
+  const progress = () => planProgress(days[weekday(date)], sessions, date);
+  assert.deepEqual(progress().items.map(r => [r.direct, r.substituted, r.done]), [[2, 1, 3], [0, 0, 0]]);
+  assert.equal(offers().length, 0);
+  assert.equal(progress().next.exerciseId, machine.exerciseId);
+  assert.equal(sessions[1].exerciseId, machine.exerciseId);
+  sessions[1].deleted = true;
+  assert.equal(progress().items[0].done, 2);
+  assert.equal(offers().length, 1);
+  assert.equal(planProgress([main], [row([saved], prev, machine.equipmentId)], prev).items[0].done, 0);
+});
+
+test('повторний обмін заміни не створює ще одного зарахування', () => {
+  const clients = [{ id: 'c', name: 'Тест', updatedAt: 1 }];
+  const planFor = { equipmentId: lift.equipmentId, exerciseId: lift.exerciseId, date };
+  const replacement = { ...row([{ ...set, planFor }], date, 'eq-02'), id: 'm', updatedAt: 5 };
+  const pkg = buildPackage('client-to-trainer', { clients, sessions: [replacement] }, { role: 'client', clientId: 'c' });
+  const parsed = parsePackage(JSON.stringify(pkg));
+  assert.ok(parsed.ok);
+  const target = { meta: { role: 'trainer' }, clients, sessions: [] };
+  const next = applyImport(parsed.pkg, target).state;
+  target.sessions = next.sessions;
+  assert.equal(planProgress([lift], target.sessions, date).items[0].substituted, 1);
+  assert.equal(applyImport(parsed.pkg, target).state.sessions.length, 0);
+  pkg.sessions[0].sets[0].planFor.date = prev;
+  assert.equal(parsePackage(JSON.stringify(pkg)).ok, false);
+  pkg.sessions[0].sets[0].planFor.date = date;
+  pkg.sessions[0].sets[0].warmup = true;
+  assert.equal(parsePackage(JSON.stringify(pkg)).ok, false);
 });

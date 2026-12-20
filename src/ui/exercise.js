@@ -14,6 +14,7 @@ import { renderScheme, valueLabel } from '../schemes/index.js';
 import { openSetForm } from './log-form.js';
 import { comparison } from './stats.js';
 import { plannedToday, prescription } from './program.js';
+import { planProgress, substitutionOptions } from '../core/program.js';
 import { analyse } from '../core/stats.js';
 import { exerciseTools, favoriteStar } from './gym.js';
 import { profileOf } from '../core/gym.js';
@@ -101,7 +102,7 @@ function exerciseSwitcher(clientId, equipment, exercises, current, rerender, dat
 }
 
 /** Історія вправи; line(set) — рядок підходу (formatSetLine: вага, ручка / хват, смайлик). */
-function historyView(line, sessions, onEdit, onDelete) {
+function historyView(line, sessions, onEdit, onDelete, names) {
   if (!sessions.length) return h('p', { class: 'muted' }, 'Записів ще немає.');
   return h('div', { class: 'history' }, [...sessions].reverse().map((session) => h('section', { class: 'card history-day' },
     h('h3', { class: 'history-date' }, formatDate(session.date)),
@@ -109,7 +110,8 @@ function historyView(line, sessions, onEdit, onDelete) {
       h('button', {
         class: 'history-set', type: 'button', 'aria-label': `Змінити підхід ${i + 1}`,
         onclick: () => onEdit(session, i),
-      }, h('span', { class: 'history-n' }, `${i + 1}.`), h('span', { class: 'history-text' }, line(set)),
+      }, h('span', { class: 'history-n' }, `${i + 1}.`), h('span', { class: 'history-text' }, line(set),
+        set.planFor ? h('small', { class: 'history-credit' }, 'Замість · ' + (names.get(set.planFor.exerciseId) || 'Вправа з плану')) : null),
       h('span', { class: 'history-edit', 'aria-hidden': 'true' }, '✎')),
       h('button', {
         class: 'history-del', type: 'button', 'aria-label': `Видалити підхід ${i + 1}`, title: 'Видалити підхід',
@@ -139,7 +141,11 @@ export async function renderExercise(container, ctx) {
   const choices = choiceAdjustments(equipment);
   const line = (set) => formatSetLine(equipment, exercise.id, set);
 
-  const sessions = await listSessions(store, client.id, { exerciseId: exercise.id });
+  const [catalog, allSessions] = await Promise.all([store.all('equipment'), listSessions(store, client.id)]);
+  const own = row => row.exerciseId === exercise.id && row.equipmentId === equipment.id;
+  const sessions = allSessions.filter(own);
+  const otherSessions = allSessions.filter(row => !own(row));
+  const names = new Map(catalog.flatMap(eq => (eq.exercises || []).map(ex => [ex.id, ex.name])));
 
   // --- запис і правка ---
   const common = { clientId: client.id, equipmentId: equipment.id, exerciseId: exercise.id };
@@ -152,6 +158,20 @@ export async function renderExercise(container, ctx) {
   const values = await settingValues(store, client.id, exercise.id, past ? logDate : null);
   let current = sessions;
   const planned = plannedToday(meta, client.id, logDate, exercise.id);
+  const progress = (row, date) => planProgress([row], [...current, ...otherSessions], date).items[0];
+  const offers = (day, original = null) => {
+    const choices = substitutionOptions(meta, client.id, day, exercise.id, weightMode === 'cardio', [...current, ...otherSessions]);
+    const preferred = original?.exerciseId || params.instead;
+    if (preferred) choices.sort((a, b) => Number(b.exerciseId === preferred) - Number(a.exerciseId === preferred));
+    const result = choices.filter(r => names.has(r.exerciseId)).map(row => ({
+      target: { equipmentId: row.equipmentId, exerciseId: row.exerciseId, date: day },
+      label: 'Зарахувати замість «' + names.get(row.exerciseId) + '» · '
+        + (row.minutes ? 'ще ' + row.remaining + ' хв' : 'підхід ' + (row.done + 1) + ' з ' + row.sets),
+    }));
+    if (original) return [{ target: original, label: 'Зарахувати замість «' + (names.get(original.exerciseId) || 'Вправа з плану') + '»' }];
+    return result;
+  };
+  const replacing = offers(logDate).find(o => o.target.exerciseId === params.instead);
   const recordKeys = rows => new Set(analyse(rows, [equipment], todayStr).records
     .filter(r => r.date === todayStr && r.type !== 'volume').map(r => r.code + '|' + r.value));
   // Початковий вибір ручки / хвату: поточне налаштування клієнта, інакше — з останнього підходу до дати.
@@ -177,11 +197,12 @@ export async function renderExercise(container, ctx) {
       title: exercise.name,
       clientName: client.name,
       line,
-      contextFor: (date) => {
-        const plan = plannedToday(meta, client.id, date, exercise.id);
+      creditFor: offers,
+      contextFor: (date, credit) => {
+        const plan = plannedToday(meta, client.id, date, credit?.exerciseId || exercise.id);
         const sets = current.find(s => s.date === date)?.sets || [];
         if (plan?.minutes) return 'План · ' + prescription(plan);
-        return plan ? 'План · ' + sets.filter(s => !s.warmup).length + ' з ' + plan.sets + ' · '
+        return plan ? (credit ? 'Заміна · ' : 'План · ') + progress(plan, date).done + ' з ' + plan.sets + ' · '
           + plan.min + (plan.min === plan.max ? '' : '–' + plan.max) + ' повт.'
           : 'Підхід №' + (sets.length + 1);
       },
@@ -200,7 +221,7 @@ export async function renderExercise(container, ctx) {
         await addSet(store, { ...common, set, date: day });
         // Підхід на сьогодні — починається відпочинок (кардіо не рахуємо; запис заднім числом — теж).
         if (day === todayStr && weightMode !== 'cardio') restAfterSet(profileOf(meta, client.id).rest?.[exercise.id]
-          ?? plannedToday(meta, client.id, day, exercise.id)?.rest, client);
+          ?? plannedToday(meta, client.id, day, set.planFor?.exerciseId || exercise.id)?.rest, client);
         // Підхід на сьогодні: вибраний хват стає налаштуванням (схема показує те саме).
         // Минула дата — лише сам підхід.
         if (day === todayStr && set.adj) {
@@ -229,6 +250,7 @@ export async function renderExercise(container, ctx) {
       clientName: client.name,
       line,
       contextFor: () => `Підхід №${index + 1} · ${formatDate(session.date)}`,
+      creditFor: () => offers(session.date, session.sets[index].planFor),
       initial: session.sets[index],
       // Правка показує й міняє вибір саме цього підходу; налаштування клієнта не чіпає.
       choices,
@@ -287,8 +309,10 @@ export async function renderExercise(container, ctx) {
         ? h('p', { class: 'muted ex-sub' }, [showSub, singleName, role === 'trainer' ? client.name : null].filter(Boolean).join(' · '))
         : null),
     exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
+    replacing ? h('p', { class: 'plan-hint' }, 'Заміна · ' + names.get(replacing.target.exerciseId)
+      + '. Підтвердьте зарахування у формі підходу.') : null,
     planned && logDate === todayStr ? h('p', { class: 'plan-hint' }, 'План · ' + prescription(planned)) : null,
-    await exerciseTools(ctx, common, weightMode, stay, planned?.rest),
+    await exerciseTools(ctx, common, weightMode, stay, planned?.rest, catalog),
     equipment.id === 'eq-bb-bench' && exercise.id === 'eq-bb-bench-a' ? benchButton() : null,
     past && equipment.adjustments?.some(a => !a.deleted) ? h('div', { class: 'past-settings' },
       h('strong', null, 'Налаштування на ' + formatDate(logDate)),
@@ -299,7 +323,7 @@ export async function renderExercise(container, ctx) {
       onclick: historyOfSettings,
     }, 'Історія налаштувань') : null,
     h('section', { class: 'ex-section' }, h('h2', null, 'Графік'), chartBox),
-    h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(line, sessions, edit, askDelete)),
+    h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(line, sessions, edit, askDelete, names)),
     h('div', { class: 'log-bar' },
       h('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: record },
         logDate === todayStr ? 'Записати підхід' : `Записати на ${formatDate(logDate)}`))));

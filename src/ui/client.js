@@ -16,7 +16,7 @@ import { onlineButton } from './online.js';
 import { h, mount, sheet, toast } from './dom.js';
 import { GROUPS, today, formatDate } from '../core/model.js';
 import { searchExercises, profileOf, recentExercises } from '../core/gym.js';
-import { dailyPlan } from './program.js';
+import { dailyPlan, nextExercise } from './program.js';
 import { statsView } from './stats.js';
 import { clientHeading } from './goals.js';
 import { favoriteStar, workoutPanel } from './gym.js';
@@ -295,7 +295,9 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
     : tab === 'measures'
     ? await measuresTab(ctx, client, view)
     : tab === 'today'
-    ? h('div', null, workoutPanel(ctx, common), dailyPlan(ctx, common), todayView(common))
+    ? h('div', null, workoutPanel(ctx, common), dailyPlan(ctx, common),
+      h('button', { type: 'button', class: 'btn btn-big choose-today',
+        onclick: () => openDayMenu(ctx, client, today(), sessions) }, 'Обрати вправу'), todayView(common))
     : calendarView({
       ...common, durations: profileOf(ctx.meta, client.id).durations, view, onView: (patch) => patchView(client.id, patch),
       onAdd: (date) => openDayMenu(ctx, client, date, sessions),
@@ -373,6 +375,7 @@ export async function renderClient(container, ctx) {
   mount(container, h('div', { class: 'screen client-screen gym-home' },
     clientHeading(ctx, client, sessions, equipment, exchange),
     exchange, banner,
+    nextExercise(ctx.meta, client.id, sessions, equipment, remember),
     h('div', { class: 'catalog-tools' }, homeSearch(search), strip),
     body, noMatch,
     tabsNav(client.id, 'menu', ctx.rerender)));

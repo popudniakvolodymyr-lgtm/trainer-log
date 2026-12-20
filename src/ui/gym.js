@@ -93,7 +93,7 @@ function chooseExercises(items, title, selection, save, multiple) {
     !multiple && selection.length ? button('Роз’єднати пару', () => finish([])) : null), { title });
 }
 
-export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, plannedRest = null) {
+export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, plannedRest = null, catalog = null) {
   const { store, meta, params, navigate } = ctx;
   const profile = profileOf(meta, clientId);
   const rest = profile.rest?.[exerciseId];
@@ -101,11 +101,11 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, p
     : plannedRest ? 'Пауза за планом · ' + plannedRest + ' с' : '';
   const pair = profile.pairs?.[exerciseId];
   const alternatives = rulesOf(meta, clientId)[exerciseId] || [];
-  const [equipment, undo] = await Promise.all([store.all('equipment'), store.lastSetChange(clientId, exerciseId)]);
+  const [equipment, undo] = await Promise.all([catalog || store.all('equipment'), store.lastSetChange(clientId, exerciseId)]);
   const choices = equipment.filter(eq => !eq.hidden && !eq.deleted).flatMap(eq =>
     eq.exercises.filter(ex => ex.id !== exerciseId && !ex.deleted).map(ex => ({
       id: ex.id, label: ex.name === eq.name ? eq.name : eq.name + ' · ' + ex.name,
-      href: '#/client/' + clientId + '/eq/' + eq.id + '/' + ex.id + (params.date ? '?date=' + params.date : ''),
+      href: '#/client/' + encodeURIComponent(clientId) + '/eq/' + encodeURIComponent(eq.id) + '/' + encodeURIComponent(ex.id) + (params.date ? '?date=' + params.date : ''),
     })));
   const partner = choices.find(item => item.id === pair);
   const reload = () => stay(window.scrollY);
@@ -146,7 +146,7 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, p
         ids => change(old => ({ rules: { ...old.rules, [exerciseId]: ids } }), 'alternatives'), true));
     };
     const panel = sheet(h('div', { class: 'stack' },
-      approved.length ? approved.map(item => button(item.label, () => { panel.close(); navigate(item.href); }))
+      approved.length ? approved.map(item => button(item.label, () => { panel.close(); navigate(item.href + (params.date ? '&' : '?') + 'instead=' + encodeURIComponent(exerciseId)); }))
         : h('p', { class: 'muted' }, 'Тренер ще не вказав доступних замін для цієї вправи.'),
       meta.role === 'trainer' ? button('Налаштувати заміни', edit, 'btn btn-primary') : null,
       meta.role === 'trainer' ? h('small', null, 'Надішліть клієнту оновлений файл після збереження.') : null),

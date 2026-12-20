@@ -109,6 +109,7 @@ function match(hash) {
     if (r.name === 'exercise') {
       const date = validLogDate(query.date);
       if (date) params.date = date;
+      if (query.instead) params.instead = query.instead;
     }
     return { route: r, params };
   }
