@@ -22,7 +22,7 @@ export function openMeasureForm({ measurement = null, review = '', measurements 
   const isNew = !measurement;
   const byDate = new Map(sortMeasurements(measurements).map((m) => [m.date, m]));
   let date = isNew ? todayStr : measurement.date;
-  let touched = false;
+  const touched = new Set();
   let busy = false;
   let handle = null;
 
@@ -48,7 +48,7 @@ export function openMeasureForm({ measurement = null, review = '', measurements 
         autocomplete: 'off', enterkeyhint: 'done', 'aria-describedby': `me-${m.id}`,
       });
       input.addEventListener('input', () => {
-        touched = true;
+        touched.add(m.id);
         errors[m.id].textContent = '';
         emptyError.textContent = '';
         input.removeAttribute('aria-invalid');
@@ -61,16 +61,16 @@ export function openMeasureForm({ measurement = null, review = '', measurements 
     }))));
 
   // Дата — лише в новому замірі; вибір дати, де замір уже є, підставляє його значення.
-  const showExisting = () => {
+  const showExisting = (manual = new Map()) => {
     const existing = byDate.get(date);
-    if (existing) {
-      fill(existing.values);
-      note.textContent = `На ${formatDate(date)} замір уже є — ви правите його.`;
-      touched = false;
-    } else {
-      if (!touched) fill(null);
-      note.textContent = '';
+    fill(existing?.values);
+    touched.clear();
+    for (const [key, value] of manual) {
+      inputs[key].value = value;
+      touched.add(key);
     }
+    note.textContent = existing ? `На ${formatDate(date)} замір уже є — ви правите його.` : '';
+    if (manual.size) note.textContent += ' Введені вручну значення перенесено. Перевірте їх перед збереженням.';
   };
   let dateRow = null;
   if (isNew) {
@@ -86,14 +86,35 @@ export function openMeasureForm({ measurement = null, review = '', measurements 
     picker.addEventListener('click', () => {
       try { if (typeof picker.showPicker === 'function') picker.showPicker(); } catch { /* браузер відкриє сам */ }
     });
-    picker.addEventListener('change', () => {
+    picker.addEventListener('change', async () => {
       const next = validMeasureDate(picker.value, todayStr);
       dateError.textContent = picker.value && !next ? 'Майбутню дату вибрати не можна' : '';
-      const was = date;
-      date = next || todayStr;
+      picker.value = date;
+      if (busy || !next || date === next) return;
+      // До іншого дня переносимо тільки введені вручну числа. Попередньо
+      // заповнені обхвати та очищені поля лишаються прив’язаними до своєї дати.
+      const manual = new Map();
+      for (const key of touched) {
+        if (inputs[key].value.trim()) manual.set(key, inputs[key].value);
+      }
+      const target = byDate.get(next)?.values;
+      const overlap = METRICS.filter(m => manual.has(m.id) && target?.[m.id] != null
+        && target[m.id] !== Number(manual.get(m.id).trim().replace(',', '.')));
+      if (overlap.length) {
+        busy = true;
+        try {
+          const list = overlap.map(m => metricTitle(m) + ' · ' + formatNumber(target[m.id])
+            + ' → ' + manual.get(m.id)).join('\n');
+          const ok = await confirmDialog('Перенести введені значення на ' + formatDate(next) +
+            '? За цей день уже є замір.\n' + list + '\nЗапис зміниться після збереження форми.',
+            { ok: 'Перенести', cancel: 'Залишитись' });
+          if (!ok || !handle.el.isConnected) return;
+        } finally { busy = false; }
+      }
+      date = next;
       picker.value = date;
       showDate();
-      if (date !== was) showExisting();
+      showExisting(manual);
     });
     dateRow = h('div', { class: 'log-field' },
       h('label', { class: 'log-date', for: 'm-date' },

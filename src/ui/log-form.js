@@ -266,13 +266,14 @@ export function openSetForm({
       const next = validLogDate(picker.value, todayStr);
       dateError.textContent = picker.value && !next ? 'Майбутню дату вибрати не можна' : '';
       const was = date;
-      date = next || todayStr;
+      date = next || was;
       picker.value = date;
       showDate();
       if (date !== was && initialFor) {
         initial = prepare(initialFor(date));
-        if (syncLeg) syncLeg(initial);
+        if (syncLeg && !legTouched) syncLeg(initial);
         for (const f of fields) {
+          if (edited.has(f.key)) continue;
           inputs[f.key].value = startValue(f);
           errors[f.key].textContent = '';
           inputs[f.key].removeAttribute('aria-invalid');

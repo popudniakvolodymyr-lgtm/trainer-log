@@ -393,6 +393,16 @@ async function exerciseStore(reports, code) {
   };
   typeSet('reps', '8');
   typeSet('weight', '20');
+  const pickDay = (selector, date) => {
+    const picker = document.querySelector(selector);
+    picker.value = date;
+    picker.dispatchEvent(new Event('change'));
+  };
+  pickDay('#f-date', '2020-01-02');
+  check(saveSet.textContent.includes('8 × 20 кг'), 'зміна дати зберігає ручні числа');
+  pickDay('#f-date', '2099-01-02');
+  check(document.querySelector('#f-date').value === '2020-01-02', 'майбутня дата не переносить запис на сьогодні');
+  pickDay('#f-date', today());
   check(saveSet.textContent.includes('8 × 20 кг'), 'кнопка відображає введені числа');
   saveSet.click();
   await closed();
@@ -452,6 +462,31 @@ async function exerciseStore(reports, code) {
   const invitation = (await waitFor('.sheet-body textarea')).value;
   document.querySelector('.sheet-head button').click();
   await closed();
+  {
+    const { openMeasureForm } = await import('/src/ui/measures.js');
+    const old = { date: '2020-01-01', values: { weight: 72, waist: 79 } };
+    const active = { date: today(), values: { weight: 70, arm: 29 } };
+    let saved;
+    openMeasureForm({ todayStr: today(), measurements: [old, active],
+      onSave: async (date, values, expected) => { saved = { date, values, expected }; } });
+    const weight = document.querySelector('#m-weight');
+    weight.value = '71,5';
+    weight.dispatchEvent(new Event('input'));
+    pickDay('#m-date', old.date);
+    (await waitFor('.dialog-actions button')).click();
+    await Promise.resolve();
+    check(document.querySelector('#m-date').value === today() && weight.value === '71,5',
+      'відмова зберігає замір у формі');
+    pickDay('#m-date', old.date);
+    (await waitFor('.dialog-actions .btn-primary')).click();
+    await Promise.resolve();
+    check(weight.value === '71,5' && document.querySelector('#m-waist').value === '79' &&
+      !document.querySelector('#m-arm').value, 'перенесено лише вручну введені значення');
+    document.querySelector('#measure-save').click();
+    await closed();
+    check(saved.date === old.date && saved.expected === old && saved.values.weight === 71.5 && saved.values.waist === 79,
+      'перевірка версії для обраного дня');
+  }
   const other = await openStore({ name: 'test-client', persist: false });
   await other.setMeta({ role: 'client', clientId: 'c' });
   await other.put('clients', demo);
