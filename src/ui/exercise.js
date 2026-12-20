@@ -11,7 +11,7 @@ import { chartSeries } from '../core/chartdata.js';
 import { renderChart } from './chart.js';
 import { settingEvents } from '../core/revisions.js';
 import { renderScheme, valueLabel } from '../schemes/index.js';
-import { openSetForm, openSettingPicker } from './log-form.js';
+import { openSetForm } from './log-form.js';
 import { comparison } from './stats.js';
 import { plannedToday, prescription } from './program.js';
 import { analyse } from '../core/stats.js';
@@ -19,7 +19,7 @@ import { exerciseTools } from './gym.js';
 import { profileOf } from '../core/gym.js';
 import { restAfterSet } from './clock.js';
 import {
-  listSessions, lastSet, addSet, updateSet, deleteSet, settingValues, saveSetting, clearSetting,
+  listSessions, lastSet, addSet, updateSet, deleteSet, settingValues,
   formChoices, saveChoices,
 } from './log-data.js';
 
@@ -140,7 +140,6 @@ export async function renderExercise(container, ctx) {
   const line = (set) => formatSetLine(equipment, exercise.id, set);
 
   const sessions = await listSessions(store, client.id, { exerciseId: exercise.id });
-  const values = await settingValues(store, client.id, exercise.id);
 
   // --- запис і правка ---
   const common = { clientId: client.id, equipmentId: equipment.id, exerciseId: exercise.id };
@@ -149,6 +148,8 @@ export async function renderExercise(container, ctx) {
   const todayStr = today();
   const logDate = params.date && params.date <= todayStr ? params.date : todayStr;
   // Свіжий список сесій на момент збереження: «Зберегти й додати ще» підставляє щойно записане.
+  const past = logDate < todayStr;
+  const values = await settingValues(store, client.id, exercise.id, past ? logDate : null);
   let current = sessions;
   const planned = plannedToday(meta, client.id, logDate, exercise.id);
   const recordKeys = rows => new Set(analyse(rows, [equipment], todayStr).records
@@ -173,8 +174,18 @@ export async function renderExercise(container, ctx) {
     openSetForm({
       weightMode,
       step,
-      title: 'Новий підхід',
-      comparisonFor: (date, sample) => comparison(current, date, sample, line),
+      title: exercise.name,
+      clientName: client.name,
+      line,
+      contextFor: (date) => {
+        const plan = plannedToday(meta, client.id, date, exercise.id);
+        const sets = current.find(s => s.date === date)?.sets || [];
+        if (plan?.minutes) return 'План · ' + prescription(plan);
+        return plan ? 'План · ' + sets.filter(s => !s.warmup).length + ' з ' + plan.sets + ' · '
+          + plan.min + (plan.min === plan.max ? '' : '–' + plan.max) + ' повт.'
+          : 'Підхід №' + (sets.length + 1);
+      },
+      comparisonFor: (date, sample, choose) => comparison(current, date, sample, line, choose),
       date: logDate,
       initial: lastSet(current, { upTo: logDate }),
       initialFor: (date) => lastSet(current, { upTo: date }),
@@ -214,7 +225,10 @@ export async function renderExercise(container, ctx) {
     openSetForm({
       weightMode,
       step,
-      title: `Підхід ${index + 1} · ${formatDate(session.date)}`,
+      title: exercise.name,
+      clientName: client.name,
+      line,
+      contextFor: () => `Підхід №${index + 1} · ${formatDate(session.date)}`,
       initial: session.sets[index],
       // Правка показує й міняє вибір саме цього підходу; налаштування клієнта не чіпає.
       choices,
@@ -253,28 +267,12 @@ export async function renderExercise(container, ctx) {
 
   // --- схема: малюнок + мітки + список регулювань (renderScheme); вибір значення вона
   //     зберігає сама через store, onPick — запасний шлях, якщо схема лише повідомляє про натиск ---
-  const onPick = (adjustmentId) => {
-    const adjustment = (equipment.adjustments || []).find((a) => a.id === adjustmentId && !a.deleted);
-    if (!adjustment) return;
-    openSettingPicker({
-      adjustment,
-      current: values[adjustmentId],
-      onChoose: async (value) => {
-        await saveSetting(store, { ...common, adjustmentId, value, by: role });
-        await rerender();
-      },
-      onClear: async () => {
-        await clearSetting(store, client.id, exercise.id, adjustmentId);
-        await rerender();
-      },
-    });
-  };
-
   const schemeBox = h('div', { class: 'scheme-box' });
-  renderScheme(schemeBox, equipment, exercise.id, values, {
-    onPick, store, clientId: client.id, role, rerender,
-  });
-
+  // На попередню дату показуємо відомий стан без доступу до запису.
+  const historyOfSettings = () => showSettingsHistory(store, client.id, equipment, exercise.id, logDate);
+  renderScheme(schemeBox, equipment, exercise.id, values, past
+    ? { onPick: historyOfSettings }
+    : { store, clientId: client.id, role });
   const chartBox = h('div', { class: 'chart-box' });
   renderChart(chartBox, chartSeries(weightMode, sessions));
 
@@ -291,9 +289,13 @@ export async function renderExercise(container, ctx) {
     planned && logDate === todayStr ? h('p', { class: 'plan-hint' }, 'План · ' + prescription(planned)) : null,
     await exerciseTools(ctx, common, weightMode, stay),
     equipment.id === 'eq-bb-bench' && exercise.id === 'eq-bb-bench-a' ? benchButton() : null,
+    past && equipment.adjustments?.some(a => !a.deleted) ? h('div', { class: 'past-settings' },
+      h('strong', null, 'Налаштування на ' + formatDate(logDate)),
+      h('small', null, Object.keys(values).length ? 'Перегляд стану на кінець дня' : 'Значень на цю дату немає'),
+      h('a', { class: 'btn', href: exHref(client.id, equipment.id, exercise.id) }, 'Змінити на сьогодні')) : null,
     schemeBox,
     equipment.adjustments?.length ? h('button', { type: 'button', class: 'btn', id: 'settings-history',
-      onclick: () => showSettingsHistory(store, client.id, equipment, exercise.id, logDate),
+      onclick: historyOfSettings,
     }, 'Історія налаштувань') : null,
     h('section', { class: 'ex-section' }, h('h2', null, 'Графік'), chartBox),
     h('section', { class: 'ex-section' }, h('h2', null, 'Історія'), historyView(line, sessions, edit, askDelete)),

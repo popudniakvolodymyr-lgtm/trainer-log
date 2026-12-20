@@ -66,7 +66,8 @@ function segmented(label, options, value, onChange) {
  *         onSave(set, date) → Promise, onDelete?() → Promise, allowAgain?,
  *         date?: 'YYYY-MM-DD' (новий підхід; за замовчуванням сьогодні), initialFor?(date) → Set|null,
  *         deleteText? — текст підтвердження видалення }
- * Підставлені значення — з initial (у новому підході вага — найближче кратне кроку);
+ * Підставляємо останній підхід цього варіанта з comparisonFor. Змінені вручну поля зберігаємо.
+ * У новому підході вага — найближче кратне кроку.
  * кнопки ваги −крок/+крок; невірне введення лишається в полях, підказка під полем.
  * weightMode 'legs': перемикач «Дві ноги / Одна нога» (+ «Ліва / Права»); стартовий вибір —
  * як в initial (останній підхід клієнта на цьому тренажері). Правка старого підходу «Л/П»
@@ -82,7 +83,7 @@ function segmented(label, options, value, onChange) {
 export function openSetForm({
   weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
   date: givenDate = null, initialFor = null, deleteText = 'Видалити цей підхід?',
-  comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
+  clientName, contextFor, line, comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
 }) {
   const isNew = !onDelete;
   // Новий підхід: рядок «Дата: сьогодні» (вибір дати, майбутнє заборонено). Зміна дати — підстановка
@@ -109,11 +110,15 @@ export function openSetForm({
   let side = leg || 'left';
   let legRows = null;
   let refreshComparison = () => {};
+  const edited = new Set();
+  let legTouched = false;
+  const context = h('span', { class: 'log-context' });
   let syncLeg = null;
   if (mode === 'legs') {
-    const sideSwitch = segmented('Яка нога', [['left', 'Ліва'], ['right', 'Права']], side, (v) => { side = v; leg = v; refreshComparison(); });
+    const sideSwitch = segmented('Яка нога', [['left', 'Ліва'], ['right', 'Права']], side, (v) => { legTouched = true; side = v; leg = v; refreshComparison(); });
     const showSide = () => { sideSwitch.el.style.display = leg ? '' : 'none'; };
     const legsSwitch = segmented('Скільки ніг', [['both', 'Дві ноги'], ['one', 'Одна нога']], leg ? 'one' : 'both', (v) => {
+      legTouched = true;
       leg = v === 'one' ? side : null;
       showSide();
       refreshComparison();
@@ -146,7 +151,12 @@ export function openSetForm({
     inputs[f.key] = input;
     errors[f.key] = h('p', { class: 'field-error', id: `e-${f.key}`, role: 'alert' });
     input.setAttribute('aria-describedby', `e-${f.key}`);
-    input.addEventListener('input', () => { errors[f.key].textContent = ''; input.removeAttribute('aria-invalid'); });
+    input.addEventListener('input', () => {
+      edited.add(f.key);
+      errors[f.key].textContent = '';
+      input.removeAttribute('aria-invalid');
+      updateLabel();
+    });
     const bump = (dir) => {
       const cur = toNumber(input.value);
       const base = cur === null ? 0 : cur;
@@ -156,20 +166,20 @@ export function openSetForm({
         : base + dir * f.step;
       const next = Math.max(0, Math.round(raw * 100) / 100);
       input.value = formatNumber(next);
-      errors[f.key].textContent = '';
+      input.dispatchEvent(new Event('input'));
     };
-    return h('div', { class: 'log-field' },
-      h('label', { class: 'label', for: `f-${f.key}` }, f.label),
+    return h('div', { class: 'log-field log-number' },
+      h('label', { class: 'label', for: `f-${f.key}` }, f.label.replace(' (необов\'язково)', ' · за бажанням')),
       h('div', { class: 'log-row' },
-        h('button', { class: 'btn log-step', type: 'button', 'aria-label': f.snap ? `Менше на ${formatNumber(f.step)} кг` : 'Менше', onclick: () => bump(-1) },
+        h('button', { class: 'btn log-step', type: 'button', 'aria-label': `Зменшити · ${f.label} на ${formatNumber(f.step)}`, onclick: () => bump(-1) },
           f.snap ? `−${formatNumber(f.step)}` : '−'),
         input,
-        h('button', { class: 'btn log-step', type: 'button', 'aria-label': f.snap ? `Більше на ${formatNumber(f.step)} кг` : 'Більше', onclick: () => bump(1) },
+        h('button', { class: 'btn log-step', type: 'button', 'aria-label': `Збільшити · ${f.label} на ${formatNumber(f.step)}`, onclick: () => bump(1) },
           f.snap ? `+${formatNumber(f.step)}` : '+')),
       mode === 'perHand' && f.key === 'right'
         ? h('button', {
           class: 'btn log-copy', type: 'button',
-          onclick: () => { inputs.right.value = inputs.left.value; errors.right.textContent = ''; },
+          onclick: () => { inputs.right.value = inputs.left.value; inputs.right.dispatchEvent(new Event('input')); },
         }, 'П = Л')
         : null,
       errors[f.key]);
@@ -246,7 +256,7 @@ export function openSetForm({
       'aria-label': 'Дата підходу',
     });
     const showDate = () => {
-      dateText.textContent = date === todayStr ? 'сьогодні' : formatDate(date);
+      dateText.textContent = date === todayStr ? 'Сьогодні' : formatDate(date);
       dateRow.classList.toggle('is-past', date !== todayStr);
     };
     picker.addEventListener('click', () => {
@@ -282,17 +292,17 @@ export function openSetForm({
         });
       }
     });
-    dateRow = h('div', { class: 'log-field' },
+    dateRow = h('div', { class: 'log-field log-day' },
       h('label', { class: 'log-date', for: 'f-date' },
-        h('span', { class: 'log-date-label' }, 'Дата:'), ' ', dateText,
-        h('span', { class: 'log-date-hint', 'aria-hidden': 'true' }, 'змінити'),
+        dateText,
+        h('span', { class: 'log-date-hint', 'aria-hidden': 'true' }, '▾'),
         picker),
       dateError);
     showDate();
   }
 
   // → Set | null (null — є помилки, вони вже показані під полями)
-  function collect() {
+  function validate() {
     const raw = {};
     for (const f of fields) raw[f.key] = inputs[f.key].value;
     if (mode === 'legs') raw.leg = leg;
@@ -301,7 +311,10 @@ export function openSetForm({
     // Правка старого підходу, де вагу не міняли (записано до кроку 5 / 2,5 кг), — не блокуємо.
     const keptOld = !isNew && initial && fields.filter((f) => f.snap)
       .every((f) => toNumber(inputs[f.key].value) === initial[f.key]);
-    const res = validateSet(mode, raw, { step: keptOld ? null : step, adjustments: adjustments || choices || [] });
+    return validateSet(mode, raw, { step: keptOld ? null : step, adjustments: adjustments || choices || [] });
+  }
+  function collect() {
+    const res = validate();
     for (const f of fields) {
       const msg = res.ok ? '' : (res.errors[f.key] || '');
       errors[f.key].textContent = msg;
@@ -315,16 +328,47 @@ export function openSetForm({
   }
 
   const warmup = h('input', { type: 'checkbox', checked: !isNew && given?.warmup === true });
-  const compareBox = h('div');
-  if (comparisonFor) {
-    refreshComparison = () => {
-      const view = comparisonFor(date, { leg, adj: chosen, warmup: warmup.checked });
-      compareBox.replaceChildren(...(view ? [view] : []));
-      compareBox.hidden = !view;
-    };
-    warmup.onchange = refreshComparison;
-    refreshComparison();
+  const compareBox = h('div', { class: 'log-previous' });
+  const save = h('button', { class: 'btn btn-primary btn-big', type: 'submit' });
+  let pick = null;
+  let source = '';
+  function updateLabel() {
+    const result = validate();
+    const summary = result.ok && line ? line({ ...result.set, adj: undefined, feel: null }) : '';
+    save.textContent = summary ? 'Зберегти ' + summary : 'Зберегти підхід';
+    const caption = compareBox.querySelector('summary');
+    if (caption) {
+      caption.replaceChildren((edited.size ? 'З історії ' : 'З підходу ') + source,
+        h('strong', null, line({ ...pick, adj: undefined, feel: null, leg: null, warmup: false })));
+    }
   }
+  function fill(previous, info) {
+    pick = previous;
+    source = info;
+    initial = prepare(previous);
+    for (const f of fields) {
+      if (edited.has(f.key)) continue;
+      inputs[f.key].value = startValue(f);
+      errors[f.key].textContent = '';
+      inputs[f.key].removeAttribute('aria-invalid');
+    }
+    updateLabel();
+  }
+  refreshComparison = () => {
+    context.textContent = contextFor?.(date) || '';
+    if (!comparisonFor) { updateLabel(); return; }
+    const match = comparisonFor(date, { leg, adj: chosen, warmup: warmup.checked }, (set, day, n) => {
+      edited.clear();
+      fill(set, match.caption(day, n));
+      match.view.open = false;
+      match.view.querySelector('summary').focus({ preventScroll: true });
+    });
+    compareBox.replaceChildren(...(match.view ? [match.view] : []));
+    compareBox.hidden = !match.view;
+    fill(match.last, match.source);
+  };
+  warmup.onchange = refreshComparison;
+  refreshComparison();
   async function submit(again) {
     if (busy) return;
     if (pendingChoices) {
@@ -347,7 +391,14 @@ export function openSetForm({
       else if (again) toast('Підхід записано');
       if (!again) handle.close();
       // «Додати ще»: оцінку ставлять кожному підходу окремо — смайлик скинуто, решта лишається.
-      else { warmup.checked = false; feel = null; paintFeel(); refreshComparison(); }
+      else {
+        edited.clear();
+        warmup.checked = false;
+        feel = null;
+        paintFeel();
+        refreshComparison();
+        form.querySelector('.log-fields').scrollTop = 0;
+      }
     } catch (err) {
       console.error(err);
       toast('Не вдалося зберегти. Спробуйте ще раз.');
@@ -360,18 +411,20 @@ export function openSetForm({
     class: 'form log-form', novalidate: true,
     onsubmit: (e) => { e.preventDefault(); submit(false); },
   },
-  dateRow,
-  comparisonFor ? compareBox : null,
-  legRows,
-  rows,
-  choiceRows,
-  weightMode !== 'cardio' ? h('label', { class: 'gym-check' }, warmup, 'Розминковий підхід') : null,
-  feelRow,
-  h('button', { class: 'btn btn-primary btn-big', type: 'submit' }, 'Зберегти'),
-  allowAgain
-    ? h('button', { class: 'btn btn-big', type: 'button', onclick: () => submit(true) }, 'Зберегти й додати ще підхід')
-    : null,
-  onDelete
+  h('div', { class: 'log-meta' }, context, dateRow),
+  h('div', { class: 'log-fields' },
+    comparisonFor ? compareBox : null,
+    legRows,
+    rows,
+    choiceRows,
+    weightMode !== 'cardio' ? h('label', { class: 'gym-check' }, warmup, 'Розминковий підхід') : null,
+    feelRow),
+  h('div', { class: 'log-actions' },
+    save,
+    allowAgain
+      ? h('button', { class: 'btn log-again', type: 'button', onclick: () => submit(true) }, 'Зберегти й додати ще')
+      : null,
+    onDelete
     ? h('button', {
       class: 'btn btn-danger btn-big', type: 'button',
       onclick: async () => {
@@ -390,9 +443,32 @@ export function openSetForm({
         }
       },
     }, 'Видалити підхід')
-    : null);
+    : null));
 
-  const handle = sheet(form, { title });
+  const heading = h('span', { class: 'log-heading' },
+    h('small', null, clientName), h('strong', null, title));
+  const handle = sheet(form, { title: heading });
+  handle.el.classList.add('set-sheet');
+  // Клавіатура може зменшити лише видиму частину сторінки.
+  const viewport = window.visualViewport;
+  const overlay = handle.el.parentElement;
+  if (viewport) {
+    const resize = () => {
+      overlay.style.top = viewport.offsetTop + 'px';
+      overlay.style.height = viewport.height + 'px';
+      handle.el.classList.toggle('set-small', viewport.height < 480);
+      if (form.contains(document.activeElement) && document.activeElement.matches('.log-input')) {
+        document.activeElement.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    handle.closed.then(() => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+    });
+  }
   return handle;
 }
 

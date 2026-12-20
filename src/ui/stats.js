@@ -1,16 +1,26 @@
 import { h, mount } from './dom.js';
-import { formatDate, formatNumber as num, formatSetLine, choiceLabels, FEELS, exerciseWeightMode } from '../core/model.js';
+import { today, formatDate, formatNumber as num, formatSetLine, choiceLabels, FEELS, exerciseWeightMode } from '../core/model.js';
 import { MUSCLES } from '../core/muscles.js';
 import { analyse, periodStats, compareSets } from '../core/stats.js';
 
-export function comparison(sessions, date, sample, line) {
+export function comparison(sessions, date, sample, line, choose) {
   const { previous, before, current } = compareSets(sessions, date, sample);
-  if (!before.length && !current.length) return null;
+  const last = current.at(-1) || before.at(-1);
+  if (!last) return { view: null, last: null };
+  const cell = (set, day, n) => set ? h('button', {
+    class: 'compare-pick', type: 'button',
+    'aria-label': 'Підставити підхід ' + n + ' від ' + formatDate(day) + ', ' + line(set),
+    onclick: () => choose(set, day, n),
+  }, line(set)) : h('span', null, '—');
   const count = Math.max(before.length, current.length);
-  const row = (n, a, b) => h('div', { class: 'compare-row' }, h('b', null, n), h('span', null, a), h('span', null, b));
-  return h('div', { class: 'set-compare' },
-    row('№', previous ? formatDate(previous) : 'Минулого разу', formatDate(date)),
-    Array.from({ length: count }, (_, i) => row(i + 1, before[i] ? line(before[i]) : '—', current[i] ? line(current[i]) : '—')));
+  const row = (n, a, b) => h('div', { class: 'compare-row' }, h('b', null, n), a, b);
+  const caption = (day, n) => '№' + n + ' · ' + (day === today() ? 'сьогодні' : formatDate(day));
+  const view = h('details', { class: 'set-compare' },
+    h('summary'),
+    h('p', { class: 'muted' }, 'Натисніть на підхід, щоб підставити його значення.'),
+    row('№', h('span', null, previous ? formatDate(previous) : 'Минулого разу'), h('span', null, formatDate(date))),
+    Array.from({ length: count }, (_, i) => row(i + 1, cell(before[i], previous, i + 1), cell(current[i], date, i + 1))));
+  return { view, last, caption, source: current.length ? caption(date, current.length) : caption(previous, before.length) };
 }
 
 const titles = { weight: 'Вага', reps: 'Повторення з цією вагою', pullups: 'Підтягування',

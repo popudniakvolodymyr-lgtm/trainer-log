@@ -63,7 +63,7 @@ export function calendarView({
   const dates = workoutDates(sessions);
   const past = pastWorkoutDate(sessions, todayStr);
   let month = view.month || monthOf(view.day || todayStr);
-  let day = view.day || null;
+  let day = view.day && monthOf(view.day) === month ? view.day : null;
 
   const root = h('section', { class: 'cal', 'aria-label': 'Календар' });
 
@@ -109,7 +109,7 @@ export function calendarView({
             onclick: () => onAdd(day),
           }, 'Додати запис на цей день')
           : null)
-      : h('p', { class: 'muted' }, 'Оберіть день, щоб побачити, що робили.');
+      : h('p', { class: 'muted' }, 'Оберіть дату, щоб побачити тренування.');
 
     root.replaceChildren(...[
       nav,
@@ -122,6 +122,7 @@ export function calendarView({
 
   function go(delta) {
     month = shiftMonth(month, delta);
+    day = null;
     onView({ month, day });
     draw();
   }

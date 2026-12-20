@@ -69,28 +69,52 @@ function overlay(onBackdrop) {
   return el;
 }
 
-/**
- * Діалог підтвердження. → Promise<bool>
- * opts: { ok:'Так', cancel:'Скасувати', danger:false }
- */
+// Лише верхнє вікно обробляє Escape і Tab. Після закриття повертаємо
+// фокус туди, звідки відкрили вікно, якщо екран досі той самий.
+function modalKeys(ov, dismiss) {
+  const trigger = document.activeElement;
+  const key = e => {
+    if (e.defaultPrevented || ov !== [...document.querySelectorAll('.overlay')].at(-1)) return;
+    if (e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
+    if (e.key !== 'Tab') return;
+    const targets = [...ov.querySelectorAll('button, input, a[href], textarea, select, summary, [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
+    const end = e.shiftKey ? targets[0] : targets.at(-1);
+    if (document.activeElement === end || !ov.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? targets.at(-1) : targets[0])?.focus();
+    }
+  };
+  document.addEventListener('keydown', key);
+  return () => {
+    document.removeEventListener('keydown', key);
+    if (trigger?.isConnected && ov === [...document.querySelectorAll('.overlay')].at(-1)) {
+      trigger.focus({ preventScroll: true });
+    }
+  };
+}
+
+let dialogNumber = 0;
+
+/** Діалог підтвердження. → Promise<bool> */
 export function confirmDialog(text, { ok = 'Так', cancel = 'Скасувати', danger = false } = {}) {
   return new Promise((resolve) => {
-    let ov;
+    let ov, release;
+    const label = 'dialog-label-' + ++dialogNumber;
     const close = (v) => {
-      document.removeEventListener('keydown', onKey);
+      release();
       ov.remove();
       resolve(v);
     };
-    const onKey = (e) => { if (e.key === 'Escape') close(false); };
     const cancelBtn = h('button', { class: 'btn', onclick: () => close(false) }, cancel);
     const okBtn = h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, onclick: () => close(true) }, ok);
     ov = overlay(() => close(false));
-    ov.append(h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true' },
-      h('div', { class: 'dialog-text' }, text),
+    ov.append(h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': label },
+      h('div', { class: 'dialog-text', id: label }, text),
       h('div', { class: 'dialog-actions' },
         cancelBtn,
         okBtn)));
-    document.addEventListener('keydown', onKey);
+    release = modalKeys(ov, () => close(false));
     document.body.append(ov);
     (danger ? cancelBtn : okBtn).focus({ preventScroll: true });
   });
@@ -204,10 +228,11 @@ export function sheet(content, { title = null } = {}) {
   let resolveClosed;
   const closed = new Promise((r) => { resolveClosed = r; });
   let ov;
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  let release;
+  const label = 'sheet-label-' + ++dialogNumber;
   function finish() {
     if (!ov.isConnected) return false;
-    document.removeEventListener('keydown', onKey);
+    release();
     ov.remove();
     resolveClosed();
     return true;
@@ -221,13 +246,14 @@ export function sheet(content, { title = null } = {}) {
   ov = overlay(close);
   ov.classList.add('overlay-sheet');
   const body = typeof content === 'function' ? content(close) : content;
-  const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true' },
+  const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title ? label : null, 'aria-label': title ? null : 'Дії' },
     h('div', { class: 'sheet-head' },
-      h('span', { class: 'sheet-title' }, title || ''),
+      h('span', { class: 'sheet-title', id: label }, title || ''),
       h('button', { class: 'btn-icon', 'aria-label': 'Закрити', onclick: close }, '✕')),
     h('div', { class: 'sheet-body' }, body));
   ov.append(panel);
-  document.addEventListener('keydown', onKey);
+  release = modalKeys(ov, close);
   document.body.append(ov);
+  panel.querySelector('.sheet-head button').focus({ preventScroll: true });
   return { el: panel, close, closed };
 }

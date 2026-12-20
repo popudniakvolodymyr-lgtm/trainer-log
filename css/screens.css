@@ -90,6 +90,7 @@
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 15px;
 }
 .ex-tab {
+  min-width: 0; overflow-wrap: anywhere;
   flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
   min-height: 46px; padding: 8px 10px;
   border-radius: 11px; color: var(--muted); font-weight: 700; line-height: 1.2; text-decoration: none;
@@ -164,9 +165,74 @@
 .history-del:active { background: var(--danger-soft); opacity: 1; }
 
 /* --- форма підходу --- */
-.log-form { gap: 12px; }
+.sheet.set-sheet {
+  display: flex; flex-direction: column; overflow: hidden;
+  max-height: calc(100% - max(10px, env(safe-area-inset-top)));
+  padding: 0 0 env(safe-area-inset-bottom);
+}
+.set-sheet::before { display: none; }
+.set-sheet .sheet-head {
+  padding: 12px 15px 6px; flex: none; gap: 8px; margin: 0;
+  color: #fff; background: #0d413a;
+}
+.set-sheet .sheet-title { min-width: 0; font-size: 1.12rem; line-height: 1.25; }
+.set-sheet .btn-icon { color: inherit; flex: none; width: 44px; min-height: 44px; }
+.log-heading { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.log-heading small { color: #9cebd5; font-size: .85rem; font-weight: 600; }
+.set-sheet .sheet-body, .log-form { display: flex; flex-direction: column; min-height: 0; gap: 0; }
+.log-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  font-weight: 700; font-size: .89rem; padding: 0 12px; background: #0d413a; color: white; flex: none;
+}
+.log-meta .log-date { min-height: 44px; padding: 0 4px; font-size: .9rem; border: none; background: transparent; }
+.log-meta .log-date-hint { color: #9cebd5; }
+.log-meta .log-day { gap: 0; flex: none; }
+.log-meta .log-day.is-past .log-date { background: transparent; color: #ffde8e; }
+.log-meta .log-day .field-error:not(:empty) { color: #ffde8e; max-width: 132px; font-size: .78rem; }
+.log-fields {
+  display: grid; gap: 9px; padding: 12px 14px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr); scroll-padding: 8px;
+}
+.log-fields .ex-switch { margin: 0; }
+.log-actions {
+  display: grid; gap: 6px; padding: 9px 14px; border-top: 1px solid var(--line);
+  flex: none; box-shadow: 0 -3px 12px rgb(0 0 0 / 4%);
+}
+.log-actions .btn { min-height: 46px; padding: 7px; overflow-wrap: anywhere; }
+.log-actions .btn-primary { min-height: 52px; }
+.log-actions .btn-danger { font-size: 1rem; }
+.set-sheet.set-small .sheet-head { padding-block: 2px; }
+.set-small .sheet-title { font-size: .96rem; }
+.set-small .log-heading > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.set-small .log-actions { grid-template-columns: 1.35fr 1fr; padding-block: 5px; }
+.set-small .log-actions .btn { font-size: .92rem; line-height: 1.18; }
+.set-small .log-actions .btn:only-child { grid-column: 1 / -1; }
+body:has(.log-bar) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
+body:has(.set-sheet) .toast { bottom: calc(136px + env(safe-area-inset-bottom)); width: max-content; text-align: center; }
 .log-field { display: flex; flex-direction: column; gap: 5px; }
-.log-row { display: flex; gap: 8px; }
+.log-field.log-number { display: grid; grid-template-columns: 33% minmax(0, 1fr); align-items: center; gap: 5px; }
+.log-number .label { font-size: .9rem; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
+.log-number .field-error:empty, .log-day .field-error:empty { display: none; }
+.log-number .field-error, .log-number .log-copy { grid-column: 1 / -1; }
+.log-number .log-copy { padding: 4px; }
+.log-row { display: flex; gap: 5px; min-width: 0; }
+.log-row .input { padding: 4px 1px; min-height: 48px; width: 0; }
+.log-fields .log-step { width: clamp(46px, 14vw, 58px); min-height: 48px; font-size: 1.06rem; color: var(--primary); }
+.log-fields .log-chip { padding: 6px 10px; font-size: .88rem; min-height: 44px; overflow-wrap: anywhere; }
+.log-fields .gym-check { padding: 2px 0; min-height: 44px; }
+.log-fields .log-feel { display: grid; grid-template-columns: auto 1fr; align-items: center; }
+.log-fields .log-feel-text { grid-area: 1 / 2; text-align: right; font-size: .83rem; }
+.log-fields .log-feel-row { grid-column: 1 / -1; }
+.log-fields .log-feel-btn { min-height: 46px; }
+@media (max-width: 359px) {
+  .log-fields, .log-actions { padding-inline: 10px; }
+  .log-field.log-number { grid-template-columns: 30% minmax(0, 1fr); }
+  .log-number .label, .log-fields .log-feel .label { font-size: .83rem; }
+  .log-fields .log-chip { font-size: .8rem; padding: 6px 8px; }
+  .log-row .input { font-size: 1.23rem; }
+  .log-meta { font-size: .79rem; }
+}
 .log-input { flex: 1; min-width: 0; text-align: center; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .log-step {
   width: var(--tap); padding: 0; font-size: 1.6rem; font-weight: 700; flex: none;
@@ -486,9 +552,13 @@
 .plan-hint { border-radius: 12px; padding: 10px; font-size: .9rem; }
 .plan-controls { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .plan-controls .btn { font-size: .85rem; padding: 6px 9px; min-height: 44px; }
-.set-compare { max-height: 165px; overflow-y: auto; background: var(--surface-2); border-radius: 12px; padding: 0 10px; }
+.set-compare summary { padding-block: 11px; min-height: 44px; cursor: pointer; color: var(--muted); font-size: .84rem; }
+.set-compare summary strong { display: inline; margin-left: 6px; color: var(--text); }
+.set-compare .muted { font-size: .86rem; }
+.compare-pick { background: var(--surface); border-radius: 10px; padding: 4px; min-height: 44px; color: var(--primary); border: 1px solid var(--line); font: inherit; font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.set-compare { overflow-wrap: anywhere; background: var(--surface-2); border-radius: 12px; padding: 0 10px; }
 .compare-row { display: grid; grid-template-columns: 22px 1fr 1fr; gap: 6px; padding-block: 8px; font-size: .84rem; border-bottom: 1px solid var(--line); }
-.compare-row:first-child { position: sticky; top: 0; background: var(--surface-2); font-weight: 700; }
+.compare-row:first-of-type { background: var(--surface-2); font-weight: 700; }
 .stats { font-variant-numeric: tabular-nums; }
 .stats .mm-period { margin-bottom: 12px; }
 .stats summary { color: var(--primary); cursor: pointer; padding-block: 10px; }

@@ -299,8 +299,19 @@ async function exerciseStore(reports, code) {
   root.querySelector('.log-bar button').click();
   await waitFor('.log-form .gym-check input');
   check(root.ownerDocument.querySelector('.set-compare').textContent.includes('50 кг'), 'порівняння у формі');
+  const saveSet = document.querySelector('.log-form button[type=submit]');
+  check(saveSet.textContent.includes('7 × 50 кг'), 'підказка робочого підходу');
   document.querySelector('.log-form .gym-check input').click();
-  document.querySelector('.log-form button[type=submit]').click();
+  check(document.querySelector('#f-weight').value === '', 'не підставляти робочу вагу в першу розминку');
+  const typeSet = (field, value) => {
+    const input = document.querySelector('#f-' + field);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  typeSet('reps', '8');
+  typeSet('weight', '20');
+  check(saveSet.textContent.includes('8 × 20 кг'), 'кнопка відображає введені числа');
+  saveSet.click();
   await closed();
   check((await listSessions(db, 'c'))[0].sets[1].warmup, 'розминка з форми');
   const left = JSON.parse(localStorage.getItem('trainer-log:clock')).timer.endsAt - Date.now();

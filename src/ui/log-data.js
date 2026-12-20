@@ -2,7 +2,7 @@
 // Без DOM. На екрані одна група на клієнта, вправу та дату. У базі можуть бути сесії з кількох телефонів.
 
 import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
-import { changeSet, dropSession, tracked } from '../core/revisions.js';
+import { changeSet, dropSession, tracked, settingEvents } from '../core/revisions.js';
 import { measurementId, changeMeasurement } from '../core/measure.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
@@ -134,11 +134,20 @@ export const updateSet = (store, session, index, set) => saveSet(store, session,
 export const deleteSet = (store, session, index) => saveSet(store, session, index, null);
 
 /** Значення регулювань клієнта для вправи: {[adjustmentId]: value}. */
-export async function settingValues(store, clientId, exerciseId) {
-  const all = await forClient(store, 'settings', clientId);
+export async function settingValues(store, clientId, exerciseId, asOf = null) {
+  const all = await forClient(store, 'settings', clientId, { withDeleted: true });
   const out = {};
   for (const s of all) {
-    if (s.exerciseId === exerciseId) out[s.adjustmentId] = s.value;
+    if (s.exerciseId !== exerciseId) continue;
+    if (!asOf) {
+      out[s.adjustmentId] = s.deleted ? null : s.value;
+      continue;
+    }
+    // Місцевий день, як в історії регулювань. Давні записи без історії
+    // нічого не кажуть про час до останньої відомої зміни.
+    const last = settingEvents(s).filter(e => Number.isFinite(e.updatedAt) && today(new Date(e.updatedAt)) <= asOf)
+      .sort((a, b) => a.updatedAt - b.updatedAt).at(-1);
+    if (last) out[s.adjustmentId] = last.value;
   }
   return out;
 }
@@ -179,7 +188,7 @@ export function initialChoices(equipment, values = {}, last = null) {
  * підхід — останній із sessions не пізніше upTo. → Promise<{[adjustmentId]: optionId}>
  */
 export async function formChoices(store, equipment, { clientId, exerciseId, sessions = [], upTo = null }) {
-  const values = await settingValues(store, clientId, exerciseId);
+  const values = await settingValues(store, clientId, exerciseId, upTo && upTo < today() ? upTo : null);
   return initialChoices(equipment, values, lastSet(sessions || [], { upTo }));
 }
 

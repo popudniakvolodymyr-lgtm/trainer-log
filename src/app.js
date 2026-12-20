@@ -195,6 +195,7 @@ async function render() {
 
   // Екран малюється в окремий корінь; у #view він потрапляє, лише якщо за час
   // await не почався новіший рендер (інакше застарілий результат відкидається).
+  const previousY = lastHash && isTabSwitch(lastHash, location.hash) ? window.scrollY : 0;
   rememberPrev();
   const container = h('div', { class: 'screen-root' });
   // Екран може повернути { scrollY } — куди прокрутити після вставки (повернення в меню, Q6).
@@ -214,7 +215,7 @@ async function render() {
   mount(v, container);
   document.dispatchEvent(new Event('journal-render'));
   v.focus({ preventScroll: true });
-  const y = shown && Number.isFinite(shown.scrollY) ? shown.scrollY : 0;
+  const y = shown && Number.isFinite(shown.scrollY) ? shown.scrollY : previousY;
   window.scrollTo(0, y);
   lastHash = location.hash;
 }

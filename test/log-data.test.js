@@ -399,3 +399,20 @@ test('заміри: один запис на клієнта й дату — по
   assert.equal(back.deleted, undefined);
   assert.equal((await listMeasurements(store, 'c1')).length, 1);
 });
+
+test('форма на минулу дату не бере майбутнє налаштування і поважає скидання', async () => {
+  const history = [
+    { updatedAt: new Date(2020, 9, 1, 23, 59).getTime(), value: 'normal' },
+    { updatedAt: new Date(2020, 9, 2, 0, 0).getTime(), value: null },
+    { updatedAt: new Date(2020, 9, 3, 10, 0).getTime(), value: 'wide' },
+  ];
+  const db = settingsStore([{ ...bench, id: 'g', adjustmentId: 'grip', history, ...history[2] }]);
+  const on = upTo => formChoices(db, BENCH, { ...bench, upTo, sessions: [
+    { date: '2020-10-01', sets: [{ reps: 10, weight: 30, adj: { grip: 'narrow' } }] },
+  ] });
+  assert.deepEqual(await on('2020-09-30'), {});
+  assert.deepEqual(await on('2020-10-01'), { grip: 'normal' });
+  assert.deepEqual(await on('2020-10-02'), {});
+  assert.deepEqual(await on('2020-10-03'), { grip: 'wide' });
+  assert.deepEqual(await settingValues(db, 'c1', 'eq-bb-bench-a'), { grip: 'wide' });
+});
