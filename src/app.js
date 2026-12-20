@@ -1,3 +1,4 @@
+import { glyph } from './ui/home.js';
 import { watchReminders } from './ui/reminders.js';
 import { watchOnline } from './ui/online.js';
 // Точка входу: відкриває сховище, маршрутизує за location.hash, реєструє service worker.
@@ -153,18 +154,20 @@ async function navigate(hash) {
 function renderTopbar(meta, route) {
   const home = homeFor(meta);
   const atHome = location.hash === home;
+  const dashboard = route.name === 'clients' || route.name === 'client';
+  topbar().classList.toggle('home-topbar', dashboard);
   mount(topbar(),
-    route.bare ? null : h('button', {
+    route.bare || (atHome && dashboard) ? null : h('button', {
       class: 'btn-icon', type: 'button', 'aria-label': 'Назад', disabled: atHome,
       onclick: () => goBack(meta),
     }, '‹'),
-    h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, h('img', { class: 'cat-logo', src: 'icons/shtrykh-icon-192.png', alt: '' }),
+    h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, dashboard ? glyph('menu', 28) : h('img', { class: 'cat-logo', src: 'icons/shtrykh-icon-192.png', alt: '' }),
       h('span', null, 'Журнал тренера')),
     route.bare ? null : clockButton(),
     route.bare ? null : h('a', {
       class: 'btn-icon', href: '#/settings', 'aria-label': 'Налаштування',
       'aria-current': route.name === 'settings' ? 'page' : null,
-    }, '⚙'));
+    }, glyph('settings', 25)));
 }
 
 async function render() {

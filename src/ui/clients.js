@@ -1,3 +1,4 @@
+import { homeHeader, homeSearch } from './home.js';
 // Список клієнтів (тренер): додати, перейменувати, видалити з підтвердженням, пошук.
 // renderClients(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
 
@@ -70,9 +71,10 @@ export async function renderClients(container, ctx) {
   const sessions = await store.all('sessions', { withDeleted: true });
   const banner = await backupBanner(ctx, sessions);
 
+  const header = homeHeader('Клієнти', 'Усього клієнтів · ' + clients.length);
   if (!clients.length) {
-    mount(container, h('div', { class: 'screen' },
-      h('h1', null, 'Клієнти'),
+    mount(container, h('div', { class: 'screen trainer-home' },
+      header,
       banner,
       h('div', { class: 'card empty-state' },
         h('h2', null, 'Додайте першого клієнта'),
@@ -133,7 +135,7 @@ export async function renderClients(container, ctx) {
     const hint = status === 'break' ? 'Перерва · ' + gap + ' дн.'
       : status === 'stale' ? (receipt ? 'Оновіть дані' : 'Без записів · ' + gap + ' дн.') : null;
     return h('a', { class: 'client-link client-activity', href: '#/client/' + encodeURIComponent(client.id) },
-      h('span', { class: 'goal-line' }, h('strong', null, client.name),
+      h('span', { class: 'goal-line' }, h('strong', { class: 'client-name' }, h('span', { class: 'client-initial', 'aria-hidden': 'true' }, Array.from(client.name)[0]?.toLocaleUpperCase('uk')), client.name),
         hint ? h('span', { class: 'activity-badge ' + status }, hint) : null),
       h('span', { class: 'activity-metrics' },
         h('span', null, 'Останнє тренування', h('b', null, last ? recent : 'Немає записів')),
@@ -163,10 +165,10 @@ export async function renderClients(container, ctx) {
     noMatch.hidden = shown > 0;
   });
 
-  mount(container, h('div', { class: 'screen has-bar' },
-    h('h1', null, 'Клієнти'),
+  mount(container, h('div', { class: 'screen has-bar trainer-home' },
+    header,
     banner,
-    search,
+    homeSearch(search),
     list,
     noMatch,
     h('div', { class: 'log-bar' },

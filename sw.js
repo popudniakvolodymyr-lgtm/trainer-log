@@ -7,6 +7,7 @@ const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 const PRECACHE = [
   './',
   'index.html',
+  'src/ui/home.js',
   'push-worker.js',
   'src/core/reminders.js',
   'src/ui/reminders.js',

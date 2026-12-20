@@ -241,10 +241,27 @@ async function exerciseStore(reports, code) {
   await waitFor('.gym-star');
   document.querySelector('.gym-star[data-id="eq-03"]').click();
   await waitFor('.eq-favorites .eq-btn[data-eq="eq-03"]');
+  check(root.querySelectorAll('.home-dock [data-tab]').length === 6, 'нижня навігація');
+  const exchangeToggle = root.querySelector('[aria-controls="home-exchange"]');
+  exchangeToggle.click();
+  check(!root.querySelector('#home-exchange').hidden, 'відкриття обміну');
+  exchangeToggle.click();
+  check(root.querySelector('#home-exchange').hidden, 'закриття обміну');
+  const chooseGroup = id => root.querySelector('.group-strip [data-group="' + id + '"]').click();
+  chooseGroup('favorite');
+  check(!root.querySelector('.eq-favorites').hidden && root.querySelector('.eq-group[data-group]').hidden, 'лише обрані');
+  chooseGroup('dumbbells');
+  await reload(renderClient);
+  check(root.querySelector('.group-strip [aria-pressed=true]').dataset.group === 'dumbbells'
+    && !root.querySelector('.eq-group[data-group=dumbbells]').hidden, 'відновлення групи');
   const search = root.querySelector('input[type=search]');
   search.value = 'кросовер канат';
   search.dispatchEvent(new Event('input'));
   await waitFor('a[href$="/eq-crossover-c"]');
+  search.value = '';
+  search.dispatchEvent(new Event('input'));
+  check(root.querySelector('.group-strip [aria-pressed=true]').dataset.group === 'dumbbells', 'група після пошуку');
+  chooseGroup('all');
   root.querySelector('[data-tab="today"]').click();
   (await waitFor('.gym-workout button')).click();
   check((await waitFor('.plan-next')).textContent.includes('1 / 3'), 'залишок програми');

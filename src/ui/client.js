@@ -1,3 +1,4 @@
+import { glyph, homeSearch } from './home.js';
 import { onlineButton } from './online.js';
 // Картка клієнта: меню тренажерів за групами, пошук, секція «Останні».
 // renderClient(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
@@ -5,7 +6,7 @@ import { onlineButton } from './online.js';
 // Кнопка тренажера — значок (equipmentIcon) + назва. Перед переходом на тренажер прокрутка й
 // пошуковий запит пишуться в history.state цього кроку ({menu:{scrollY, query}}): «назад» на
 // меню їх відновлює (Q6); render повертає { scrollY } — app.js прокручує після вставки.
-// Вгорі шість вкладок: «Тренажери» (меню), «Сьогодні», «Календар», «Заміри», «М’язи», «Статистика». Вкладка, стан календаря
+// Внизу шість вкладок: «Тренажери» (меню), «Сьогодні», «Календар», «Заміри», «М’язи», «Статистика». Вкладка, стан календаря
 // й показник графіка замірів живуть у
 // history.state.view ({clientId, tab, month, day, metric, scrollY}): перемикання — replaceState, без нових кроків
 // історії, тож «назад» з тренажера повертає на ту саму вкладку й місце.
@@ -72,16 +73,16 @@ function patchView(clientId, patch) {
 }
 
 function tabsNav(clientId, current, rerender) {
-  return h('nav', { class: 'ex-switch client-tabs', role: 'tablist', 'aria-label': 'Розділ картки' },
+  return h('nav', { class: 'client-tabs home-dock', role: 'tablist', 'aria-label': 'Розділ картки' },
     TABS.map(([id, title]) => h('button', {
-      class: `ex-tab client-tab${id === current ? ' is-active' : ''}`, type: 'button', role: 'tab',
-      'aria-selected': id === current ? 'true' : 'false', dataset: { tab: id },
+      class: `client-tab${id === current ? ' is-active' : ''}`, type: 'button', role: 'tab',
+      'aria-label': title, 'aria-selected': id === current ? 'true' : 'false', dataset: { tab: id },
       onclick: () => {
         if (id === current) return;
         patchView(clientId, { tab: id, scrollY: undefined });
         rerender();
       },
-    }, title)));
+    }, glyph(id, 23), h('span', null, id === 'menu' ? 'Зал' : title))));
 }
 
 function searchInput() {
@@ -105,6 +106,11 @@ function equipmentMenu({ store, meta, clientId, equipment: all, sessions, search
   let favorites = new Set(profileOf(meta, clientId).favorites);
   const body = h('div', { class: 'eq-menu' });
   const noMatch = h('p', { class: 'muted', hidden: true }, 'Нічого не знайдено');
+  const groups = Object.entries(GROUPS).filter(([group]) => equipment.some(eq => eq.group === group));
+  const chips = [['all', 'Усі'], ['favorite', 'Обрані'], ['recent', 'Останні'], ...groups];
+  const selected = !date && savedView(clientId).group;
+  let group = chips.some(([id]) => id === selected) ? selected : 'all';
+  const strip = h('div', { class: 'group-strip', role: 'group', 'aria-label': 'Групи вправ' });
   const pinned = h('div');
   const catalog = h('div');
   const results = h('div');
@@ -119,6 +125,7 @@ function equipmentMenu({ store, meta, clientId, equipment: all, sessions, search
       });
       favorites = new Set(next.favorites);
       paintPinned();
+      showGroup();
       for (const star of body.querySelectorAll('.gym-star')) {
         star.setAttribute('aria-pressed', String(favorites.has(star.dataset.id)));
       }
@@ -132,27 +139,66 @@ function equipmentMenu({ store, meta, clientId, equipment: all, sessions, search
       'aria-label': 'Обране · ' + eq.name, 'aria-pressed': String(favorites.has(eq.id)),
       onclick: () => toggle(eq) }, '★'));
   const section = (title, cards, cls = '') => h('section', { class: 'eq-group ' + cls },
-    h('h2', null, title), h('div', { class: 'eq-grid' }, cards));
+    h('h2', null, title, h('span', { class: 'group-count' }, cards.length)), h('div', { class: 'eq-grid' }, cards));
   function paintPinned() {
     const chosen = [...favorites].map(id => byId.get(id)).filter(Boolean);
-    const rest = recent.filter(e => !favorites.has(e.id)).slice(0, RECENT_LIMIT);
+    const rest = recent.filter(e => group === 'recent' || !favorites.has(e.id)).slice(0, RECENT_LIMIT);
     mount(pinned, chosen.length ? section('Обрані', chosen.map(e => card(e)), 'eq-favorites') : null,
       rest.length ? section('Останні', rest.map(e => card(e)), 'eq-recent') : null);
   }
   paintPinned();
-  for (const [group, title] of Object.entries(GROUPS)) {
-    const items = equipment.filter(e => e.group === group);
-    if (items.length) catalog.append(section(title, items.map(e => card(e))));
+  for (const [key, title] of groups) {
+    const el = section(title, equipment.filter(e => e.group === key).map(e => card(e)));
+    el.dataset.group = key;
+    catalog.append(el);
+  }
+  function showGroup() {
+    const searching = !!search.value.trim();
+    const special = group === 'favorite' || group === 'recent';
+    catalog.hidden = searching || special;
+    pinned.hidden = searching || (!special && group !== 'all');
+    for (const el of catalog.children) el.hidden = group !== 'all' && group !== el.dataset.group;
+    for (const el of pinned.children) el.hidden = group !== 'all' && !el.classList.contains(
+      group === 'favorite' ? 'eq-favorites' : 'eq-recent');
+    for (const btn of strip.children) btn.setAttribute('aria-pressed', String(!searching && group === btn.dataset.group));
+    if (!searching) {
+      noMatch.hidden = !special || [...pinned.children].some(el => !el.hidden);
+      noMatch.textContent = group === 'favorite' ? 'Натисніть зірочку на картці, щоб додати вправу до обраних.'
+        : 'Тут з’являться вправи після першого запису.';
+    }
   }
   const filter = () => {
+    const toolbar = strip.parentElement;
+    const stuck = toolbar && toolbar.getBoundingClientRect().top <= (document.getElementById('topbar')?.offsetHeight || 0) + 1;
     const q = search.value.trim();
-    pinned.hidden = catalog.hidden = !!q;
-    const hits = searchExercises(equipment, q);
+    showGroup();
+    const hits = q ? searchExercises(equipment, q) : [];
     mount(results, hits.length ? section('Результати', hits.map(({ eq, ex }) => card(eq, ex))) : null);
-    noMatch.hidden = !q || !!hits.length;
+    if (q) {
+      noMatch.textContent = 'Нічого не знайдено. Спробуйте іншу назву.';
+      noMatch.hidden = !!hits.length;
+    }
+    if (stuck) body.scrollIntoView({ block: 'start' });
   };
+  if (!date) {
+    for (const [id, title] of chips) {
+      strip.append(h('button', { type: 'button', dataset: { group: id }, onclick: e => {
+        group = id;
+        patchView(clientId, { group });
+        search.value = '';
+        paintPinned();
+        filter();
+        e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } }, ['favorite', 'recent'].includes(id) ? glyph(id, 16) : null, title));
+    }
+    if (group !== 'all') requestAnimationFrame(() => {
+      const active = strip.querySelector('[aria-pressed=true]');
+      if (active) strip.scrollLeft = active.offsetLeft - 12;
+    });
+  }
+  showGroup();
   search.addEventListener('input', filter);
-  return { body, noMatch, filter };
+  return { body, noMatch, filter, strip };
 }
 
 let dayMenuBusy = false;
@@ -240,7 +286,7 @@ async function renderDayTab(container, ctx, client, tab, sessions) {
       ...common, durations: profileOf(ctx.meta, client.id).durations, view, onView: (patch) => patchView(client.id, patch),
       onAdd: (date) => openDayMenu(ctx, client, date, sessions),
     });
-  const screen = h('div', { class: 'screen' },
+  const screen = h('div', { class: 'screen client-screen' },
     clientHeading(ctx, client, sessions, equipment),
     tabsNav(client.id, tab, ctx.rerender),
     content);
@@ -290,7 +336,7 @@ export async function renderClient(container, ctx) {
   };
 
   const equipment = await store.all('equipment');
-  const { body, noMatch, filter } = equipmentMenu({
+  const { body, noMatch, filter, strip } = equipmentMenu({
     store, meta: ctx.meta, clientId: client.id, equipment, sessions, search, onLeave: remember,
   });
 
@@ -308,14 +354,14 @@ export async function renderClient(container, ctx) {
 
   const banner = await backupBanner(ctx);
 
-  mount(container, h('div', { class: 'screen' },
-    clientHeading(ctx, client, sessions, equipment),
-    tabsNav(client.id, 'menu', ctx.rerender),
-    banner,
-    sendButton(ctx, client.id), onlineButton(ctx, client),
-    search,
-    body,
-    noMatch));
+  const exchange = h('div', { class: 'home-exchange', id: 'home-exchange', hidden: true },
+    sendButton(ctx, client.id), onlineButton(ctx, client));
+  mount(container, h('div', { class: 'screen client-screen gym-home' },
+    clientHeading(ctx, client, sessions, equipment, exchange),
+    exchange, banner,
+    h('div', { class: 'catalog-tools' }, homeSearch(search), strip),
+    body, noMatch,
+    tabsNav(client.id, 'menu', ctx.rerender)));
   if (saved && saved.eq) {
     // Після вставки в DOM: та сама кнопка — на тому ж місці екрана, хоч би «Останні» й подовшали.
     requestAnimationFrame(() => {

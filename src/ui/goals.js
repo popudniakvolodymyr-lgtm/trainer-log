@@ -1,7 +1,8 @@
+import { glyph, homeHeader } from './home.js';
 import { h, sheet, confirmDialog, toast } from './dom.js';
 import { programButton } from './program.js';
 import { uuid, formatDate, formatNumber, today } from '../core/model.js';
-import { goalProgress, weightModeForGoal } from '../core/goals.js';
+import { activity, goalProgress, weightModeForGoal } from '../core/goals.js';
 
 const action = (text, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, text);
 const types = { weight: 'Вага на задану кількість повторень', pullups: 'Підтягування без додаткової ваги', visits: 'Тренування за місяць' };
@@ -16,7 +17,7 @@ function strengthOptions(equipment) {
   })).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
 }
 
-export function clientHeading(ctx, client, sessions, equipment) {
+export function clientHeading(ctx, client, sessions, equipment, exchange = null) {
   const trainer = ctx.meta.role === 'trainer';
   let profile = ctx.meta.goals?.[client.id];
   const items = () => profile?.items || [];
@@ -37,7 +38,7 @@ export function clientHeading(ctx, client, sessions, equipment) {
           if (old.updatedAt !== profile?.updatedAt) throw new Error('stale');
           return { items: next };
         }, 'goals');
-        button.textContent = caption();
+        button.replaceChildren(...(exchange ? [glyph('goals', 17)] : []), caption());
         show();
         toast('Цілі збережено');
       } catch (err) {
@@ -138,5 +139,19 @@ export function clientHeading(ctx, client, sessions, equipment) {
     }
     show();
   }
-  return h('div', { class: 'client-heading' }, h('h1', null, client.name), programButton(ctx, client, sessions, equipment), button);
+  const program = programButton(ctx, client, sessions, equipment);
+  if (exchange) {
+    const { count } = activity(sessions, today());
+    const word = [1, 2, 3, 4].includes(count % 10) && (count < 11 || count > 14) ? 'тренування' : 'тренувань';
+    const toggle = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': exchange.id,
+      onclick: () => {
+        exchange.hidden = !exchange.hidden;
+        toggle.setAttribute('aria-expanded', String(!exchange.hidden));
+      } }, glyph('exchange', 17), 'Обмін');
+    program.prepend(glyph('program', 17));
+    button.prepend(glyph('goals', 17));
+    return homeHeader(client.name, count + ' ' + word + ' цього місяця',
+      h('div', { class: 'hero-actions' }, program, button, toggle));
+  }
+  return h('div', { class: 'client-heading' }, h('h1', null, client.name), program, button);
 }
