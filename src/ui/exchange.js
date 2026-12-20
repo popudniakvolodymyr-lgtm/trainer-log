@@ -9,7 +9,7 @@ import { h, toast, sheet, confirmDialog } from './dom.js';
 import { shareFile, pickFile, downloadFile } from '../share.js';
 import {
   buildPackage, parsePackage, planImport, applyImport, selectForClient, selectForTrainer, selectBackup,
-  backupDue, summaryText, exchangeFileName,
+  backupDue, summaryText, exchangeFileName, resolveMeasurements,
 } from '../core/sync.js';
 import { tracked } from '../core/revisions.js';
 import { metricOf, formatValue, measurementDiff, changeMeasurement, measurementId, mergeMeasurement } from '../core/measure.js';
@@ -201,9 +201,31 @@ function previewLines(state, changes) {
 
 // Нові значення можна розгорнути списком. Кожну заміну чи видалення
 // показуємо до підтвердження і даємо залишити власне значення.
-function reviewMeasurements(state, changes, plan) {
+// Вибір обов’язковий лише коли обидва телефони правили те саме поле незалежно.
+export function conflictPicker(conflicts, names, online = false) {
+  const options = [];
+  const source = online ? 'Інший телефон' : 'З файлу';
+  const node = conflicts.length ? h('div', { class: 'measure-review' },
+    h('strong', null, 'Є різні значення. Виберіть, що зберегти.'),
+    conflicts.map(({ row, key, before, after }) => {
+      const title = [names.get(row.clientId), formatDate(row.date), metricOf(key)?.label || key].filter(Boolean).join(' · ');
+      const text = v => v == null ? 'видалено' : formatValue(key, v);
+      const input = h('select', { class: 'input', 'aria-label': title, required: true },
+        h('option', { value: '' }, 'Виберіть значення'),
+        h('option', { value: 'local' }, 'На телефоні · ' + text(before)),
+        h('option', { value: 'file' }, source + ' · ' + text(after)));
+      options.push(input);
+      return h('label', { class: 'measure-choice' }, h('b', null, title),
+        h('span', null, 'На телефоні · ' + text(before) + '\n' + source + ' · ' + text(after)), input);
+    })) : null;
+  return { node, answers: () => options.map(input => input.value) };
+}
+
+function reviewMeasurements(state, changes, plan, conflicts) {
   const byId = new Map(state.measurements.map(m => [m.id, m]));
   const names = new Map([...state.clients, ...changes.clients].map(c => [c.id, c.name]));
+  const picker = conflictPicker(conflicts, names);
+  const resolved = new Set(conflicts.map(({ row, key }) => row.id + '/' + key));
   const additions = [], choices = [], keep = [];
   const describe = (key, v) => v == null ? 'видалити' : formatValue(key, v);
   for (const [i, row] of changes.measurements.entries()) {
@@ -215,6 +237,7 @@ function reviewMeasurements(state, changes, plan) {
     }
     const who = plan.kind === 'backup' ? (names.get(row.clientId) || 'Картка') + ' · ' : '';
     for (const { key, before, after } of measurementDiff(old, row)) {
+      if (resolved.has(row.id + '/' + key)) continue;
       const title = who + formatDate(row.date) + ' · ' + (metricOf(key)?.label || key);
       if (before == null && !old?.fieldAt?.[key] && !old?.deleted && old?.clearedAt == null) {
         additions.push(h('div', null, title + ' + ' + describe(key, after)));
@@ -231,7 +254,7 @@ function reviewMeasurements(state, changes, plan) {
   const details = additions.length ? h('details', { open: additions.length <= 5 },
     h('summary', null, 'Нові значення · ' + additions.length), additions) : null;
   return {
-    node: choices.length || details ? h('div', { class: 'measure-review' }, choices, details) : null,
+    node: picker.node || choices.length || details ? h('div', { class: 'measure-review' }, picker.node, choices, details) : null,
     apply() {
       const edits = new Map();
       for (const { i, key, before, choose } of keep) {
@@ -245,6 +268,7 @@ function reviewMeasurements(state, changes, plan) {
         const row = changes.measurements[i];
         changes.measurements[i] = changeMeasurement(row, { ...row, deleted: false, values });
       }
+      if (conflicts.length) resolveMeasurements(changes, conflicts, picker.answers());
     },
   };
 }
@@ -298,9 +322,9 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
       if (!choice) return;
       opts.targetClientId = choice === 'new' ? pkg.client.id : choice;
     }
-    const { state: changes, summary } = applyImport(pkg, state, opts);
+    const { state: changes, summary, conflicts } = applyImport(pkg, state, opts);
     const lines = previewLines(state, changes);
-    if (lines.length) {
+    if (lines.length || conflicts.length) {
       const targetId = opts.targetClientId || plan.targetClientId;
       const name = state.clients.find(c => c.id === targetId)?.name || plan.clientName;
       const details = [
@@ -311,7 +335,7 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
         ...lines,
         'У налаштуваннях можна буде скасувати цей імпорт. Він замінить попередню точку відновлення.',
       ].filter(Boolean).join('\n');
-      const review = reviewMeasurements(state, changes, plan);
+      const review = reviewMeasurements(state, changes, plan, conflicts);
       const contents = review.node ? h('div', null, details, review.node) : details;
       if (!await confirmDialog(contents, { ok: pkg.kind === 'backup' ? 'Відновити' : 'Імпортувати' })) return;
       review.apply();
@@ -319,7 +343,7 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
     }
 
     const after = await ctx.store.getMeta();
-    let msg = summaryText(summary);
+    let msg = conflicts.length ? 'Вибрані значення замірів збережено' : summaryText(summary);
     if (msg === 'Нового нічого' && lines.length) {
       msg = changes.meta.programs ? 'Програму оновлено' : changes.meta.goals ? 'Цілі оновлено' : changes.meta.receipts ? 'Дату отримання файлу оновлено' : 'Дані оновлено';
     }
@@ -347,7 +371,7 @@ export function sendButton(ctx, clientId) {
   }, isClient ? 'Надіслати тренеру' : 'Надіслати клієнту');
 }
 
-/** Плашка «Давно не зберігали копію» — якщо понад 14 днів і є нові записи. */
+/** Дата створення файла не є підтвердженням доставки. */
 export function exchangePanel(ctx, client, onlineButton) {
   const trainer = ctx.meta.role === 'trainer';
   const status = h('div', { class: 'exchange-status' });

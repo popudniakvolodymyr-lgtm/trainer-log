@@ -101,6 +101,7 @@ export function confirmDialog(text, { ok = 'Так', cancel = 'Скасуват�
   return new Promise((resolve) => {
     let ov, release;
     const label = 'dialog-label-' + ++dialogNumber;
+    document.querySelector('#toast:not(.cat-toast)')?.classList.remove('show');
     const close = (v) => {
       release();
       ov.remove();
@@ -116,7 +117,14 @@ export function confirmDialog(text, { ok = 'Так', cancel = 'Скасуват�
         okBtn)));
     release = modalKeys(ov, () => close(false));
     document.body.append(ov);
-    (danger ? cancelBtn : okBtn).focus({ preventScroll: true });
+    const required = [...ov.querySelectorAll('[required]')];
+    if (required.length) {
+      const validate = () => { okBtn.disabled = required.some(el => !el.validity.valid); };
+      ov.addEventListener('input', validate);
+      ov.addEventListener('change', validate);
+      validate();
+    }
+    (danger || okBtn.disabled ? cancelBtn : okBtn).focus({ preventScroll: true });
   });
 }
 

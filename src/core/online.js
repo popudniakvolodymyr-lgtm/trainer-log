@@ -1,4 +1,4 @@
-import { buildPackage, parsePackage, applyImport, planImport, selectForClient, selectForTrainer } from './sync.js';
+import { buildPackage, parsePackage, applyImport, planImport, resolveMeasurements, selectForClient, selectForTrainer } from './sync.js';
 
 const utf = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
@@ -26,7 +26,7 @@ export async function reminderRequest(link, data) {
 }
 
 // Ключ залишається на телефонах. Сервер одержує окремий похідний токен доступу.
-export async function exchange(store, link, active = () => true) {
+export async function exchange(store, link, active = () => true, choose = null) {
   const { endpoint, secret, id, role } = link;
   const trainer = role === 'trainer';
   const peer = trainer ? 'client' : 'trainer';
@@ -65,7 +65,14 @@ export async function exchange(store, link, active = () => true) {
       if (!ok || pkg.kind !== peer + '-to-' + role || pkg.client.id !== id) throw Error('card');
       const plan = planImport(pkg, state);
       if (plan.error || plan.adopt || plan.needsClientChoice || plan.targetClientId !== id) throw Error('card');
-      const delta = applyImport(pkg, state).state;
+      const { state: delta, conflicts } = applyImport(pkg, state);
+      if (conflicts.length) {
+        check(state);
+        if (!choose) throw Error('measure-choice');
+        const answers = await choose(conflicts);
+        if (!answers) throw Error('measure-cancel');
+        resolveMeasurements(delta, conflicts, answers);
+      }
       if (Object.keys(delta.meta).length || Object.values(delta).some(v => v.length)) {
         check(state);
         await store.importChanges(delta, state);

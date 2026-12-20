@@ -87,14 +87,19 @@ export function validMeasureDate(raw, todayStr) {
 /** Чи придатний запис заміру (для файлу обміну): дата, клієнт, id і числові значення. */
 export function isMeasurement(x) {
   if (!isObj(x) || typeof x.clientId !== 'string' || !x.clientId) return false;
-  if (typeof x.date !== 'string' || !DATE_RE.test(x.date)) return false;
+  if (!validMeasureDate(x.date, x.date) || !Number.isSafeInteger(x.updatedAt) || x.updatedAt < 0) return false;
   if (x.id !== measurementId(x.clientId, x.date)) return false;
   const keyOK = k => /^[a-z][a-z0-9-]{0,31}$/.test(k) && k !== 'constructor';
   const timeOK = t => Number.isSafeInteger(t) && t >= 0 && t <= x.updatedAt;
   if (x.deleted !== undefined && typeof x.deleted !== 'boolean') return false;
-  if (x.clearedAt !== undefined && !timeOK(x.clearedAt)) return false;
+  if (x.clearedAt !== undefined && (!timeOK(x.clearedAt) || !x.fieldAt)) return false;
   if (x.fieldAt !== undefined && (!isObj(x.fieldAt) ||
       !Object.entries(x.fieldAt).every(([k, t]) => keyOK(k) && timeOK(t) && t > (x.clearedAt ?? -1)))) return false;
+  if (x.seenAt !== undefined && (!isObj(x.seenAt) || !x.fieldAt ||
+      !Object.entries(x.seenAt).every(([k, times]) => keyOK(k) && Array.isArray(times)
+        && times.every(t => timeOK(t) && t < (x.fieldAt[k] ?? x.clearedAt))))) return false;
+  if (x.fieldAt && x.deleted && (x.values && Object.keys(x.values).length ||
+      x.clearedAt === undefined && !Object.keys(x.fieldAt).length)) return false;
   if (x.deleted && x.values === undefined) return true;
   if (!isObj(x.values)) return false;
   return Object.entries(x.values).every(([k, v]) => keyOK(k) && isNum(v) && v > 0 && v < 100000
@@ -111,35 +116,60 @@ function revision(row) {
     clearedAt: row.clearedAt ?? -1 };
 }
 
-function measurement(row, values, fieldAt, clearedAt, updatedAt) {
+// Час попередніх правок (без самих значень) показує, чи на одному
+// телефоні вже бачили зміну з іншого. Пропуск поля не є правкою.
+const stamp = (r, k) => r.fieldAt[k] ?? r.clearedAt;
+const ordered = list => [...new Set(list)].sort((a, b) => a - b);
+
+export function measurementConflicts(local, incoming) {
+  // Старі записи не містять історії окремих показників.
+  if (!local.fieldAt && !incoming.fieldAt) return [];
+  const a = revision(local), b = revision(incoming);
+  return measurementDiff(local, incoming).filter(({ key }) => {
+    const ta = stamp(a, key), tb = stamp(b, key);
+    return ta >= 0 && tb >= 0 && !local.seenAt?.[key]?.includes(tb) && !incoming.seenAt?.[key]?.includes(ta);
+  });
+}
+
+function measurement(row, values, fieldAt, clearedAt, updatedAt, seenAt) {
   const out = { id: row.id, clientId: row.clientId, date: row.date, values, fieldAt, updatedAt };
   if (clearedAt >= 0) out.clearedAt = clearedAt;
+  if (Object.keys(seenAt).length) out.seenAt = seenAt;
   if (!Object.keys(values).length) out.deleted = true;
   return out;
 }
 
 /** Запис повної форми. Час незмінених значень залишається попереднім. */
-export function changeMeasurement(prev, next, now = Date.now()) {
+export function changeMeasurement(prev, next, now = Date.now(), resolved = []) {
   const at = Math.max(now, (prev?.updatedAt ?? -1) + 1);
-  if (next.deleted) return measurement(next, {}, {}, at, at);
   const before = prev ? revision(prev) : { values: {}, fieldAt: {}, clearedAt: -1 };
   const times = { ...before.fieldAt };
-  for (const k of new Set([...Object.keys(next.values), ...Object.keys(before.values)])) {
-    if (next.values[k] !== before.values[k]) times[k] = at;
+  const seenAt = { ...prev?.seenAt };
+  const values = next.deleted ? {} : next.values;
+  for (const k of new Set([...Object.keys(values), ...Object.keys(before.fieldAt), ...resolved])) {
+    if (!next.deleted && values[k] === before.values[k] && !resolved.includes(k)) continue;
+    const prior = stamp(before, k);
+    if (prior >= 0) seenAt[k] = ordered([...(seenAt[k] || []), prior]);
+    times[k] = at;
   }
+  if (next.deleted) return measurement(next, {}, {}, at, at, seenAt);
   if (prev && !prev.deleted && JSON.stringify(times) === JSON.stringify(before.fieldAt)) return prev;
-  return measurement(next, { ...next.values }, times, before.clearedAt, at);
+  return measurement(next, { ...values }, times, before.clearedAt, at, seenAt);
 }
 
 /** Однаковий результат у двох напрямках. У разі нічиєї очищення має пріоритет. */
 export function mergeMeasurement(local, incoming) {
   const a = revision(local), b = revision(incoming);
   const clearedAt = Math.max(a.clearedAt, b.clearedAt);
-  const keys = new Set([...Object.keys(a.fieldAt), ...Object.keys(b.fieldAt)]);
-  const values = {}, fieldAt = {};
+  const keys = new Set([...Object.keys(a.fieldAt), ...Object.keys(b.fieldAt),
+    ...Object.keys(local.seenAt || {}), ...Object.keys(incoming.seenAt || {})]);
+  const values = {}, fieldAt = {}, seenAt = {};
   for (const key of [...keys].sort()) {
     const ta = a.fieldAt[key] ?? -1, tb = b.fieldAt[key] ?? -1;
     const t = Math.max(ta, tb);
+    const prior = ordered([...(local.seenAt?.[key] || []), ...(incoming.seenAt?.[key] || []),
+      stamp(a, key), stamp(b, key)]).filter(v => v >= 0 && v < Math.max(t, clearedAt));
+    if (prior.length) seenAt[key] = prior;
     if (t <= clearedAt) continue;
     const x = a.values[key], y = b.values[key];
     const v = ta > tb ? x : tb > ta ? y
@@ -149,9 +179,11 @@ export function mergeMeasurement(local, incoming) {
   }
   const updatedAt = Math.max(local.updatedAt, incoming.updatedAt);
   if (updatedAt === local.updatedAt && clearedAt === a.clearedAt &&
+      Object.keys(local.seenAt || {}).length === Object.keys(seenAt).length &&
+      Object.keys(seenAt).every(k => JSON.stringify(seenAt[k]) === JSON.stringify(local.seenAt[k])) &&
       Object.keys(a.fieldAt).length === Object.keys(fieldAt).length &&
       Object.keys(fieldAt).every(k => fieldAt[k] === a.fieldAt[k] && values[k] === a.values[k])) return local;
-  return measurement(local, values, fieldAt, clearedAt, updatedAt);
+  return measurement(local, values, fieldAt, clearedAt, updatedAt, seenAt);
 }
 
 export function measurementDiff(before, after) {

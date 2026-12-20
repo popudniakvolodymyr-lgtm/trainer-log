@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildPackage, parsePackage, planImport, applyImport, selectForClient, selectForTrainer, selectBackup, summaryText,
+  buildPackage, parsePackage, planImport, applyImport, selectForClient, selectForTrainer, selectBackup, summaryText, resolveMeasurements,
 } from '../src/core/sync.js';
-import { measurementId, changeMeasurement, mergeMeasurement, measurementDiff } from '../src/core/measure.js';
+import { measurementId, changeMeasurement, mergeMeasurement, measurementDiff, measurementConflicts, isMeasurement } from '../src/core/measure.js';
 import { seedEquipment } from '../src/core/catalog.js';
 
 const KINDS = ['clients', 'equipment', 'sessions', 'settings', 'measurements'];
@@ -238,4 +238,50 @@ test('чужі заміри у файлі тренера (іншого кліє�
   const client = phone({ role: 'client', clientId: 'c1', clients: [C('c1', 'Олена')] });
   const r = importText(client, JSON.stringify(pkg));
   assert.deepEqual(r.state.measurements.map((m) => m.clientId), ['c1']);
+});
+
+test('два телефони правили той самий показник, зокрема одночасно та з різними годинниками', () => {
+  const base = M('c1', '2026-12-16', { weight: 68, waist: 70, arm: 30 }, 10);
+  for (const time of [20, 30, 40]) {
+    const own = changeMeasurement(base, { ...base, values: { weight: 69, waist: 70 } }, 30);
+    const remote = changeMeasurement(base, { ...base, values: { weight: 67, waist: 71, arm: 29 } }, time);
+    const old = phone({ role: 'trainer', clients: [C('c1', 'Іра')], measurements: [own] });
+    const current = phone({ role: 'client', clientId: 'c1', clients: old.clients, measurements: [remote] });
+    const pkg = JSON.parse(clientFile(current));
+    const { state, conflicts } = applyImport(pkg, old);
+    assert.deepEqual(conflicts.map(f => f.key).sort(), ['arm', 'weight']);
+    resolveMeasurements(state, conflicts, conflicts.map(f => f.key === 'weight' ? 'file' : 'local'), 5);
+    const [row] = state.measurements;
+    assert.equal(isMeasurement(row), true);
+    assert.deepEqual(row.values, { weight: 67, waist: 71 });
+    assert.equal(row.fieldAt.waist, time);
+    assert.ok(row.fieldAt.arm > Math.max(time, 30) && row.fieldAt.weight === row.fieldAt.arm);
+    for (const prev of [own, remote, base]) {
+      assert.deepEqual(measurementConflicts(row, prev), []);
+      assert.deepEqual(measurementConflicts(prev, row), []);
+      assert.equal(mergeMeasurement(row, prev), row);
+    }
+    const updated = commit(old, state);
+    const repeat = applyImport(pkg, updated);
+    assert.deepEqual(repeat.conflicts, []);
+    assert.deepEqual(repeat.state.measurements, []);
+    const back = importText(current, trainerFile(updated, 'c1'));
+    assert.deepEqual(back.state.measurements[0].values, row.values);
+  }
+});
+
+test('послідовні зміни поля і видалення дня відрізняються від незалежних правок', () => {
+  const first = M('c1', '2026-12-16', { weight: 70, waist: 72 }, 100);
+  const other = changeMeasurement(first, { ...first, values: { weight: 68, waist: 72 } }, 130);
+  const deleted = changeMeasurement(first, { ...first, deleted: true }, 140);
+  assert.deepEqual(measurementConflicts(first, deleted), []);
+  assert.deepEqual(measurementConflicts(other, deleted).map(d => d.key), ['weight']);
+  const again = changeMeasurement(deleted, { ...first, values: { weight: 66 } }, 150);
+  for (const x of [first, deleted]) assert.deepEqual(measurementConflicts(x, again), []);
+  for (const x of [again, deleted, other, mergeMeasurement(deleted, other)]) assert.equal(isMeasurement(x), true);
+  for (const seenAt of [null, [], { weight: 'x' }, { weight: [1, 150] }, { weight: [-5] }, { constructor: [1] }]) {
+    assert.equal(isMeasurement({ ...again, seenAt }), false);
+  }
+  assert.equal(isMeasurement({ ...again, deleted: true }), false);
+  assert.equal(isMeasurement({ ...again, date: '2026-02-31', id: 'm-c1-2026-02-31' }), false);
 });

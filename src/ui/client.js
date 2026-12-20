@@ -1,5 +1,5 @@
 import { glyph, homeSearch } from './home.js';
-import { onlineButton } from './online.js';
+import { onlineButton, pendingMeasurements } from './online.js';
 // Картка клієнта: меню тренажерів за групами, пошук, секція «Останні».
 // renderClient(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
 // Тренер і клієнт бачать той самий екран (клієнт — лише свою картку, це перевіряє app.js).
@@ -370,10 +370,11 @@ export async function renderClient(container, ctx) {
 
   const banner = await backupBanner(ctx);
 
-  const exchange = exchangePanel(ctx, client, onlineButton(ctx, client));
+  const online = onlineButton(ctx, client);
+  const exchange = exchangePanel(ctx, client, online);
   mount(container, h('div', { class: 'screen client-screen gym-home' },
     clientHeading(ctx, client, sessions, equipment, exchange),
-    exchange, banner,
+    pendingMeasurements(client, () => online.click()), exchange, banner,
     nextExercise(ctx.meta, client.id, sessions, equipment, remember),
     h('div', { class: 'catalog-tools' }, homeSearch(search), strip),
     body, noMatch,

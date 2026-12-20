@@ -9,6 +9,7 @@ import { restLabel, clearClientTimers } from './clock.js';
 import { activityOnDates } from '../core/goals.js';
 import { uuid, today, formatDate } from '../core/model.js';
 import { deleteClient } from './log-data.js';
+import { pendingMeasurements } from './online.js';
 import { backupBanner } from './exchange.js';
 
 const NAME_MAX = 60;
@@ -189,6 +190,7 @@ export async function renderClients(container, ctx) {
     return h('a', { class: 'client-link client-activity', onclick: () => remember(), href: '#/client/' + encodeURIComponent(client.id) },
       h('span', { class: 'goal-line' }, h('strong', { class: 'client-name' }, h('span', { class: 'client-initial', 'aria-hidden': 'true' }, Array.from(client.name)[0]?.toLocaleUpperCase('uk')), client.name),
         hint ? h('span', { class: 'activity-badge ' + status }, hint) : null),
+      pendingMeasurements(client),
       h('span', { class: 'activity-metrics' },
         h('span', null, 'Останнє тренування', h('b', null, last ? recent : 'Немає записів')),
         h('span', null, 'За місяць', h('b', null, count))),

@@ -217,7 +217,7 @@ async function render() {
   v.dataset.screen = route.name;
   mount(v, container);
   document.dispatchEvent(new Event('journal-render'));
-  v.focus({ preventScroll: true });
+  if (!document.querySelector('.overlay')) v.focus({ preventScroll: true });
   const y = shown && Number.isFinite(shown.scrollY) ? shown.scrollY : previousY;
   window.scrollTo(0, y);
   lastHash = location.hash;

@@ -8,7 +8,7 @@ import { validGym } from './gym.js';
 import { mergeSession, mergeSetting, tracked } from './revisions.js';
 import { validGroups } from './muscles.js';
 import { settingId, today } from './model.js';
-import { measurementId, isMeasurement, mergeMeasurement, changeMeasurement } from './measure.js';
+import { measurementId, isMeasurement, mergeMeasurement, changeMeasurement, measurementConflicts } from './measure.js';
 
 export const FORMAT = 'trainer-log';
 export const VERSION = 3;
@@ -365,7 +365,7 @@ const emptyCount = () => ({ added: 0, updated: 0, removed: 0 });
  *    якщо картка інша, ніж id у файлі, — записується alias. targetClientId === id з файлу — «Створити картку».
  *  - trainer-to-client / копія клієнта: телефон стає клієнтом з id з файлу; свої записи переносить туди.
  *  - backup: злиття всіх даних + роль, ім'я, aliases.
- * → { state: { clients[], equipment[], sessions[], settings[], measurements[], meta: patch }, summary }
+ * → { state: { clients[], equipment[], sessions[], settings[], measurements[], meta: patch }, summary, conflicts }
  *   Повертає лише змінене; повторний імпорт → порожні списки.
  */
 export function applyImport(pkg, state, { targetClientId = null, now = Date.now() } = {}) {
@@ -388,7 +388,16 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
     if (i >= 0) work[k][i] = rec; else work[k].push(rec);
     changes[k].set(rec.id, rec);
   };
-  const combine = { sessions: pkg.version === 1 ? null : mergeSession, settings: mergeSetting, measurements: mergeMeasurement };
+  const conflicts = [];
+  const combine = {
+    sessions: pkg.version === 1 ? null : mergeSession,
+    settings: mergeSetting,
+    measurements(local, incoming) {
+      const row = mergeMeasurement(local, incoming);
+      for (const field of measurementConflicts(local, incoming)) conflicts.push({ row, ...field });
+      return row;
+    },
+  };
   const merge = (k, incoming, count = true) => {
     const r = mergeEntities(work[k], incoming, combine[k]);
     for (const rec of r.changed) touch(k, rec);
@@ -502,7 +511,28 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
 
   const out = { meta };
   for (const k of ENTITY_KINDS) out[k] = [...changes[k].values()];
-  return { state: out, summary };
+  return { state: out, summary, conflicts };
+}
+
+// Рішення людини отримує нову позначку навіть коли збіглося з пропозицією
+// злиття. На іншому телефоні видно, що обидві версії вже розглянуто.
+export function resolveMeasurements(changes, conflicts, answers, now = Date.now()) {
+  if (!Array.isArray(answers) || answers.length !== conflicts.length ||
+      conflicts.some((_, i) => !['local', 'file'].includes(answers[i]))) throw Error('measure-choice');
+  const rows = new Map(changes.measurements.map(row => [row.id, row]));
+  const edits = new Map();
+  for (const [i, { row, key, before, after }] of conflicts.entries()) {
+    const base = rows.get(row.id) || row;
+    if (!edits.has(row.id)) edits.set(row.id, { base, values: { ...(base.deleted ? {} : base.values) }, keys: [] });
+    const { values, keys } = edits.get(row.id);
+    const chosen = answers[i] === 'local' ? before : after;
+    if (chosen == null) delete values[key]; else values[key] = chosen;
+    keys.push(key);
+  }
+  for (const { base, values, keys } of edits.values()) {
+    rows.set(base.id, changeMeasurement(base, { ...base, deleted: false, values }, now, keys));
+  }
+  changes.measurements = [...rows.values()];
 }
 
 const ofList = (x) => (Array.isArray(x) ? x : []);

@@ -249,7 +249,9 @@ a { color: var(--primary); }
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
+.overlay:has(.dialog) { z-index: 210; }
 .dialog {
+  display: flex; flex-direction: column; min-width: 0; max-height: 100%;
   width: 100%; max-width: 420px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
@@ -258,11 +260,15 @@ a { color: var(--primary); }
   box-shadow: var(--shadow-md);
 }
 .dialog-text { white-space: pre-line; overflow-wrap: anywhere; max-height: 56vh; overflow-y: auto; font-size: 1.08rem; margin: 0 0 18px; line-height: 1.45; }
-.dialog-actions { display: flex; gap: var(--gap); }
-.dialog-actions .btn { flex: 1; }
-.measure-review { margin-top: 12px; display: grid; gap: 10px; font-size: .94rem; }
+.dialog-actions { display: flex; flex: none; gap: var(--gap); }
+.dialog-actions .btn { flex: 1; min-width: 0; padding-inline: 10px; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .dialog { padding: 16px; }
+  .dialog-actions .btn { padding-inline: 5px; font-size: .94rem; }
+}
+.measure-review { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; font-size: .94rem; }
 .measure-review summary { color: var(--primary); font-weight: 700; padding-block: 8px; }
-.measure-choice { display: grid; gap: 5px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.measure-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }
 .measure-choice .input { min-width: 0; font-size: 1rem; padding-inline: 8px; }
 
 .overlay-sheet { align-items: flex-end; padding: 0; }
