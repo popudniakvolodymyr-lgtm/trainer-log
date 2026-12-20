@@ -61,7 +61,8 @@ test('перевірка версії, відповідності кількос
   const pkg = file(base);
   const ok = x => parsePackage(JSON.stringify(x)).ok;
   assert.equal(ok({ ...pkg, version: 1 }), false);
-  assert.equal(ok({ ...pkg, version: 3 }), false);
+  assert.equal(ok({ ...pkg, version: 2 }), true);
+  assert.equal(ok({ ...pkg, version: pkg.version + 1 }), false);
   const s = tracked(base);
   assert.equal(ok({ ...pkg, sessions: [{ ...s, setMeta: [] }] }), false);
   assert.equal(ok({ ...pkg, sessions: [{ ...s, removedSets: [s.setMeta[0]] }] }), false);

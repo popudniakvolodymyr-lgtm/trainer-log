@@ -2,9 +2,9 @@
 // Чистий модуль: без DOM, IndexedDB, window, navigator.
 //
 // Measurement { id: measurementId(clientId, date), clientId, date:'YYYY-MM-DD',
-//               values: {[metricId]: число}, updatedAt, deleted? }
+//               values: {[metricId]: число}, fieldAt?, clearedAt?, updatedAt, deleted? }
 // Один замір на клієнта й дату: id детермінований, тож той самий день з двох телефонів — один запис
-// (перемагає пізніша правка, як і всюди). Порожніх замірів немає — без жодного значення не зберігається.
+// (час правки окремий для кожного показника). Порожніх замірів немає — без жодного значення не зберігається.
 //
 // Показники «Склад тіла» звірено з листопадовими PDF Accuniq.
 // Нові показники додаються в кінець групи, id не міняти.
@@ -89,9 +89,77 @@ export function isMeasurement(x) {
   if (!isObj(x) || typeof x.clientId !== 'string' || !x.clientId) return false;
   if (typeof x.date !== 'string' || !DATE_RE.test(x.date)) return false;
   if (x.id !== measurementId(x.clientId, x.date)) return false;
+  const keyOK = k => /^[a-z][a-z0-9-]{0,31}$/.test(k) && k !== 'constructor';
+  const timeOK = t => Number.isSafeInteger(t) && t >= 0 && t <= x.updatedAt;
+  if (x.deleted !== undefined && typeof x.deleted !== 'boolean') return false;
+  if (x.clearedAt !== undefined && !timeOK(x.clearedAt)) return false;
+  if (x.fieldAt !== undefined && (!isObj(x.fieldAt) ||
+      !Object.entries(x.fieldAt).every(([k, t]) => keyOK(k) && timeOK(t) && t > (x.clearedAt ?? -1)))) return false;
   if (x.deleted && x.values === undefined) return true;
   if (!isObj(x.values)) return false;
-  return Object.entries(x.values).every(([k, v]) => /^[a-z][a-z0-9-]{0,31}$/.test(k) && isNum(v) && v > 0 && v < 100000);
+  return Object.entries(x.values).every(([k, v]) => keyOK(k) && isNum(v) && v > 0 && v < 100000
+    && (!x.fieldAt || Object.hasOwn(x.fieldAt, k)));
+}
+
+// У файлах до v3 відсутність поля не свідчить про видалення. У v3 тільки
+// позначка часу без значення означає очищене поле. clearedAt захищає весь
+// видалений день від «оживлення» старих значень після повторного запису.
+function revision(row) {
+  if (row.deleted && !row.fieldAt) return { values: {}, fieldAt: {}, clearedAt: row.updatedAt };
+  const values = row.deleted ? {} : row.values;
+  return { values, fieldAt: row.fieldAt || Object.fromEntries(Object.keys(values).map(k => [k, row.updatedAt])),
+    clearedAt: row.clearedAt ?? -1 };
+}
+
+function measurement(row, values, fieldAt, clearedAt, updatedAt) {
+  const out = { id: row.id, clientId: row.clientId, date: row.date, values, fieldAt, updatedAt };
+  if (clearedAt >= 0) out.clearedAt = clearedAt;
+  if (!Object.keys(values).length) out.deleted = true;
+  return out;
+}
+
+/** Запис повної форми. Час незмінених значень залишається попереднім. */
+export function changeMeasurement(prev, next, now = Date.now()) {
+  const at = Math.max(now, (prev?.updatedAt ?? -1) + 1);
+  if (next.deleted) return measurement(next, {}, {}, at, at);
+  const before = prev ? revision(prev) : { values: {}, fieldAt: {}, clearedAt: -1 };
+  const times = { ...before.fieldAt };
+  for (const k of new Set([...Object.keys(next.values), ...Object.keys(before.values)])) {
+    if (next.values[k] !== before.values[k]) times[k] = at;
+  }
+  if (prev && !prev.deleted && JSON.stringify(times) === JSON.stringify(before.fieldAt)) return prev;
+  return measurement(next, { ...next.values }, times, before.clearedAt, at);
+}
+
+/** Однаковий результат у двох напрямках. У разі нічиєї очищення має пріоритет. */
+export function mergeMeasurement(local, incoming) {
+  const a = revision(local), b = revision(incoming);
+  const clearedAt = Math.max(a.clearedAt, b.clearedAt);
+  const keys = new Set([...Object.keys(a.fieldAt), ...Object.keys(b.fieldAt)]);
+  const values = {}, fieldAt = {};
+  for (const key of [...keys].sort()) {
+    const ta = a.fieldAt[key] ?? -1, tb = b.fieldAt[key] ?? -1;
+    const t = Math.max(ta, tb);
+    if (t <= clearedAt) continue;
+    const x = a.values[key], y = b.values[key];
+    const v = ta > tb ? x : tb > ta ? y
+      : x === undefined || y === undefined ? undefined : Math.max(x, y);
+    if (v !== undefined) values[key] = v;
+    fieldAt[key] = t;
+  }
+  const updatedAt = Math.max(local.updatedAt, incoming.updatedAt);
+  if (updatedAt === local.updatedAt && clearedAt === a.clearedAt &&
+      Object.keys(a.fieldAt).length === Object.keys(fieldAt).length &&
+      Object.keys(fieldAt).every(k => fieldAt[k] === a.fieldAt[k] && values[k] === a.values[k])) return local;
+  return measurement(local, values, fieldAt, clearedAt, updatedAt);
+}
+
+export function measurementDiff(before, after) {
+  const old = before && !before.deleted ? before.values : {};
+  const next = after && !after.deleted ? after.values : {};
+  return [...new Set([...Object.keys(old), ...Object.keys(next)])]
+    .filter(key => old[key] !== next[key])
+    .map(key => ({ key, before: old[key], after: next[key] }));
 }
 
 /** '82,4 кг' | '24,1' (ІМТ без одиниці). */

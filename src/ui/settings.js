@@ -30,6 +30,13 @@ function recordsText(info) {
   if (info.settings) parts.push(`${info.settings} ${plural(info.settings, 'налаштування', 'налаштування', 'налаштувань')}`);
   if (info.measurements) parts.push(`${info.measurements} ${plural(info.measurements, 'замір', 'заміри', 'замірів')}`);
   if (info.equipment) parts.push(`${info.equipment} ${plural(info.equipment, 'змінений тренажер', 'змінені тренажери', 'змінених тренажерів')}`);
+  if (info.programs) parts.push(info.programs + ' ' + plural(info.programs, 'програма', 'програми', 'програм'));
+  if (info.goals) parts.push(info.goals + ' ' + plural(info.goals, 'ціль', 'цілі', 'цілей'));
+  if (info.alternatives) parts.push('заміни вправ');
+  if (info.favorites) parts.push('обране (' + info.favorites + ')');
+  if (info.gym) parts.push('параметри тренувань');
+  if (info.links) parts.push('онлайн-підключення');
+  if (info.reminder) parts.push('нагадування');
   return parts.join(', ');
 }
 
@@ -39,47 +46,60 @@ function trainingDays(sessions) {
 }
 
 /**
- * Попередження перед зміною ролі, коли на телефоні є записи: «Зберегти копію», підтвердження.
+ * Попередження перед будь-якою зміною ролі: «Зберегти копію», підтвердження.
  * → Promise<bool> (true — прибрати записи)
  */
 export function askRoleChange(info, ctx) {
   return new Promise((resolve) => {
     let answered = false;
     let saved = false;
+    let saving = false;
+    const records = recordsText(info);
     const answer = (v) => { if (!answered) { answered = true; resolve(v); } };
     const handle = sheet((close) => h('div', { class: 'stack', id: 'role-change' },
-      h('p', null, h('b', null, 'Записи з цього телефона буде прибрано: '), `${recordsText(info)}.`),
-      h('p', { class: 'muted' }, 'Щоб їх не втратити, спершу збережіть копію — її можна буде відкрити кнопкою «Відновити з копії».'),
+      h('p', null, h('b', null, info.name ? 'Картка «' + info.name + '»' : 'Журнал тренера')),
+      h('p', null, 'Зміна ролі очистить увесь журнал на цьому телефоні та точку відновлення.'),
+      records ? h('p', null, 'На телефоні є ', h('strong', null, records), '.') : null,
+      h('p', { class: 'muted' }, 'Спочатку збережіть копію. Відкрити її можна через «Відновити з копії».'),
+      info.links || info.reminder ? h('small', null, 'Нагадування та онлайн-обмін потрібно буде підключити знову.') : null,
+      h('button', { class: 'btn btn-big', type: 'button', id: 'role-keep', onclick: () => close() }, 'Залишитись'),
       h('button', {
         class: 'btn btn-primary btn-big', type: 'button', id: 'role-save-copy',
-        onclick: async () => {
-          const before = (await ctx.store.getMeta()).lastBackupAt || null;
-          await saveBackup(ctx);
-          const after = (await ctx.store.getMeta()).lastBackupAt || null;
-          if (after && after !== before) saved = true;
+        onclick: async (event) => {
+          const button = event.currentTarget;
+          if (saving) return;
+          saving = button.disabled = true;
+          try {
+            const before = (await ctx.store.getMeta()).lastBackupAt;
+            await saveBackup(ctx);
+            const after = (await ctx.store.getMeta()).lastBackupAt;
+            if (after && after !== before) {
+              saved = true;
+              button.textContent = 'Копію створено · Зберегти ще раз';
+            }
+          } finally { saving = button.disabled = false; }
         },
       }, 'Зберегти копію'),
       h('button', {
         class: 'btn btn-danger btn-big', type: 'button', id: 'role-confirm',
         onclick: async () => {
+          if (saving) return;
           const ok = await confirmDialog(saved
             ? 'Прибрати всі записи з цього телефона і вибрати роль заново?'
             : 'Копію не збережено — записи зникнуть назавжди. Прибрати їх і вибрати роль заново?',
           { ok: 'Прибрати', danger: true });
-          if (!ok) return;
+          if (!ok || !handle.el.isConnected) return;
           answer(true);
           close();
         },
-      }, 'Прибрати записи і змінити роль'),
-      h('button', { class: 'btn btn-big', type: 'button', onclick: () => close() }, 'Скасувати')),
+      }, 'Очистити журнал і змінити роль')),
     { title: 'Змінити роль' });
     handle.closed.then(() => answer(false));
   });
 }
 
 /**
- * «Змінити роль»: без записів — одразу чисте сховище і перший екран; із записами — лише
- * після підтвердження (ask). → Promise<bool> (true — сховище очищено)
+ * Підтвердження обов’язкове навіть до першого підходу.
  * ui.ask(info, ctx) → Promise<bool>; info — localRecordCounts.
  */
 export async function changeRole(ctx, { ask = askRoleChange } = {}) {
@@ -87,10 +107,15 @@ export async function changeRole(ctx, { ask = askRoleChange } = {}) {
   // sessions — записи вправ; у попередженні — різні дні тренувань (days).
   const info = localRecordCounts(state, state.meta || ctx.meta);
   info.days = trainingDays(state.sessions);
-  const any = Object.values(info).some((n) => n > 0);
-  if (any && !(await ask(info, ctx))) return false;
-  await stopPush(ctx.store);
-  await ctx.store.clearAll();
+  const meta = state.meta || ctx.meta;
+  info.name = meta.role === 'client' ? state.clients.find(c => c.id === meta.clientId)?.name : meta.trainerName;
+  const links = await ctx.store.links?.() || [];
+  const reminder = await ctx.store.reminder?.();
+  info.links = links.length;
+  info.reminder = !!reminder?.enabled;
+  if (!await ask(info, ctx)) return false;
+  await ctx.store.clearAll(state);
+  if (reminder?.push) await stopPush(ctx.store, { reminder, link: links.find(l => l.id === reminder.id) });
   ctx.navigate('#/start');
   return true;
 }
@@ -107,7 +132,7 @@ export function changeRoleButton(ctx, { id = 'change-role' } = {}) {
         await changeRole(ctx);
       } catch (err) {
         console.error(err);
-        toast('Не вдалося змінити роль. Спробуйте ще раз.');
+        toast(err.message?.startsWith('Дані змінилися') ? err.message : 'Не вдалося змінити роль. Спробуйте ще раз.');
       } finally {
         busy = false;
       }

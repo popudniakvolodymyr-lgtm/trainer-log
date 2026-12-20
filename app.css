@@ -257,6 +257,10 @@ a { color: var(--primary); }
 .dialog-text { white-space: pre-line; overflow-wrap: anywhere; max-height: 56vh; overflow-y: auto; font-size: 1.08rem; margin: 0 0 18px; line-height: 1.45; }
 .dialog-actions { display: flex; gap: var(--gap); }
 .dialog-actions .btn { flex: 1; }
+.measure-review { margin-top: 12px; display: grid; gap: 10px; font-size: .94rem; }
+.measure-review summary { color: var(--primary); font-weight: 700; padding-block: 8px; }
+.measure-choice { display: grid; gap: 5px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.measure-choice .input { min-width: 0; font-size: 1rem; padding-inline: 8px; }
 
 .overlay-sheet { align-items: flex-end; padding: 0; }
 .sheet {

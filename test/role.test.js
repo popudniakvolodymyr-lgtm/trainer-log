@@ -1,5 +1,4 @@
-// «Змінити роль» (spec «Правки, третя черга» W7): без записів — одразу на перший екран;
-// із записами — лише після підтвердження, і тоді чисте сховище.
+// Зміна ролі завжди потребує явного підтвердження, навіть до першого підходу.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasLocalRecords } from '../src/core/model.js';
@@ -43,13 +42,33 @@ function fakeCtx(state, meta) {
   return { calls, ctx: { store, meta, navigate: (hash) => calls.push(`navigate ${hash}`), rerender: () => {} } };
 }
 
-test('changeRole: без записів — одразу чисте сховище і перший екран, без питань', async () => {
+test('changeRole: навіть на порожній картці запитує підтвердження', async () => {
   const { calls, ctx } = fakeCtx({ ...EMPTY, equipment: [seedEq] }, { role: 'trainer' });
   let asked = 0;
   const done = await changeRole(ctx, { ask: async () => { asked++; return true; } });
-  assert.equal(asked, 0);
+  assert.equal(asked, 1);
   assert.equal(done, true);
   assert.deepEqual(calls, ['clearAll', 'navigate #/start']);
+});
+
+test('отримані програма, ціль і обране до першого підходу захищені від очищення', async () => {
+  const meta = { role: 'client', clientId: 'me', programs: { me: { days: {} } },
+    goals: { me: { items: [{ id: 'goal' }] } }, gym: { me: { favorites: ['eq-03'] } },
+    alternatives: { me: { rules: { press: ['machine'] } } } };
+  const state = { ...EMPTY, clients: [client('me')] };
+  const { calls, ctx } = fakeCtx(state, meta);
+  const result = await changeRole(ctx, { ask: async info => {
+    assert.equal(info.programs, 1);
+    assert.equal(info.goals, 1);
+    assert.equal(info.favorites, 1);
+    assert.equal(info.alternatives, 1);
+    return false;
+  } });
+  assert.equal(result, false);
+  assert.deepEqual(calls, []);
+  for (const key of ['programs', 'goals', 'gym', 'alternatives']) {
+    assert.equal(hasLocalRecords(state, { role: 'client', clientId: 'me', [key]: meta[key] }), true, key);
+  }
 });
 
 test('changeRole: із записами — питання; «Скасувати» нічого не прибирає', async () => {

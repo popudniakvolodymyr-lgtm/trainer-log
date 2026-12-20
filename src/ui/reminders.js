@@ -66,10 +66,10 @@ export function watchReminders(store) {
   check();
 }
 
-export async function stopPush(store) {
-  const old = await store.reminder?.();
+export async function stopPush(store, previous = null) {
+  const old = previous ? previous.reminder : await store.reminder?.();
   if (!old?.push) return;
-  const link = await linkFor(store, old.id);
+  const link = previous ? previous.link : await linkFor(store, old.id);
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     const sub = await reg?.pushManager?.getSubscription();

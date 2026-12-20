@@ -6,6 +6,7 @@
 // kind: 'clients' | 'equipment' | 'sessions' | 'settings' | 'measurements'
 
 import { settingEvents, reverseSet } from './core/revisions.js';
+import { changeMeasurement } from './core/measure.js';
 import { uuid } from './core/model.js';
 import { upgradeEquipment, CATALOG_VERSION } from './core/catalog.js';
 
@@ -190,11 +191,24 @@ export async function openStore({
      * Зберігає правку: updatedAt = Date.now() (правка з інтерфейсу завжди новіша).
      * {keepUpdatedAt:true} — лишити переданий updatedAt (якщо він є).
      */
-    async put(kind, obj, { keepUpdatedAt = false, undoBefore } = {}) {
+    async put(kind, obj, { keepUpdatedAt = false, undoBefore, expected } = {}) {
       checkKind(kind);
       const rec = { ...obj };
       if (!rec.id) rec.id = uuid();
       if (!keepUpdatedAt || typeof rec.updatedAt !== 'number') rec.updatedAt = Date.now();
+      if (kind === 'measurements' && !keepUpdatedAt) {
+        const tx = db.transaction(kind, 'readwrite');
+        const os = tx.objectStore(kind);
+        const prev = await req(os.get(rec.id));
+        const live = prev && !prev.deleted ? prev : null;
+        if (expected !== undefined && JSON.stringify(live) !== JSON.stringify(expected)) {
+          throw new Error('Замір уже змінився. Відкрийте його повторно.');
+        }
+        const saved = changeMeasurement(prev, rec);
+        os.put(saved);
+        await done(tx);
+        return saved;
+      }
       if (kind === 'sessions' && undoBefore !== undefined) {
         await atomic(async (tx, meta) => {
           const os = tx.objectStore(kind);
@@ -363,16 +377,21 @@ export async function openStore({
      * лишає deviceId телефона і заново засіває стартовий каталог. Викликати лише після
      * підтвердження користувача (settings.changeRole).
      */
-    async clearAll() {
-      const cur = (await getMeta()) || DEFAULT_META();
-      const tx = db.transaction([META, ...KINDS], 'readwrite');
-      tx.objectStore(META).delete('catReminder');
-      tx.objectStore(META).delete('links');
-      tx.objectStore(META).delete(UNDO);
-      tx.objectStore(META).delete(SET_UNDO);
-      tx.objectStore(META).put({ ...DEFAULT_META(), deviceId: cur.deviceId }, META_KEY);
-      for (const kind of KINDS) tx.objectStore(kind).clear();
-      await done(tx);
+    async clearAll(expected = null) {
+      await atomic(async (tx, meta) => {
+        const cur = await req(meta.get(META_KEY)) || DEFAULT_META();
+        if (expected) {
+          // «Зберегти копію» у вікні підтвердження змінює лише lastBackupAt.
+          const before = await readState(tx);
+          before.meta.lastBackupAt = expected.meta.lastBackupAt;
+          if (JSON.stringify(before) !== JSON.stringify(expected)) {
+            throw new Error('Дані змінилися. Перегляньте їх перед зміною ролі.');
+          }
+        }
+        meta.clear();
+        meta.put({ ...DEFAULT_META(), deviceId: cur.deviceId }, META_KEY);
+        for (const kind of KINDS) tx.objectStore(kind).clear();
+      });
       await upgradeCatalog();
     },
 

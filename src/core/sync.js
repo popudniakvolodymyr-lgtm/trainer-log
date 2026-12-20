@@ -1,16 +1,16 @@
 // Файл обміну тренер ↔ клієнт і резервна копія: формат, перевірка, злиття.
 // Чистий модуль: без DOM, IndexedDB, window, navigator.
 //
-// Формат 2: ревізії підходів і журнал регулювань. Старі копії можна відновити.
+// Формат 3 додає ревізії окремих показників заміру. Читаємо обмін v2 та копії v1/v2.
 import { validProgram } from './program.js';
 import { validGoals } from './goals.js';
 import { validGym } from './gym.js';
 import { mergeSession, mergeSetting, tracked } from './revisions.js';
 import { settingId, today } from './model.js';
-import { measurementId, isMeasurement } from './measure.js';
+import { measurementId, isMeasurement, mergeMeasurement, changeMeasurement } from './measure.js';
 
 export const FORMAT = 'trainer-log';
-export const VERSION = 2;
+export const VERSION = 3;
 export const KINDS = Object.freeze(['client-to-trainer', 'trainer-to-client', 'backup']);
 const ENTITY_KINDS = ['clients', 'equipment', 'sessions', 'settings', 'measurements'];
 const OPTIONAL_KINDS = ['measurements'];
@@ -381,7 +381,7 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
     if (i >= 0) work[k][i] = rec; else work[k].push(rec);
     changes[k].set(rec.id, rec);
   };
-  const combine = { sessions: pkg.version === 1 ? null : mergeSession, settings: mergeSetting };
+  const combine = { sessions: pkg.version === 1 ? null : mergeSession, settings: mergeSetting, measurements: mergeMeasurement };
   const merge = (k, incoming, count = true) => {
     const r = mergeEntities(work[k], incoming, combine[k]);
     for (const rec of r.changed) touch(k, rec);
@@ -438,9 +438,9 @@ export function applyImport(pkg, state, { targetClientId = null, now = Date.now(
         if (!s.deleted) touch('settings', { ...s, deleted: true, updatedAt: Math.max(now, s.updatedAt + 1) });
       }
       for (const m of ofClient(state.measurements, fromId)) {
-        const r = mergeEntities(work.measurements, [remapMeasurement(m, toId)]);
+        const r = mergeEntities(work.measurements, [remapMeasurement(m, toId)], mergeMeasurement);
         for (const rec of r.changed) touch('measurements', rec);
-        if (!m.deleted) touch('measurements', { ...m, deleted: true, updatedAt: Math.max(now, m.updatedAt + 1) });
+        if (!m.deleted) touch('measurements', changeMeasurement(m, { ...m, deleted: true }, now));
       }
       const old = findById(state.clients, fromId);
       if (old && !old.deleted) touch('clients', { ...old, deleted: true, updatedAt: Math.max(now, old.updatedAt + 1) });

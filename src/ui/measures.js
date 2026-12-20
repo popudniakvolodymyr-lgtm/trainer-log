@@ -127,11 +127,17 @@ export function openMeasureForm({ measurement = null, review = '', measurements 
     if (!values) return;
     busy = true;
     try {
-      await onSave(date, values);
+      const old = byDate.get(date) || null;
+      // Зберігаємо також показники, яких ще немає у формі цієї версії.
+      const unknown = Object.entries(old?.values || {}).filter(([key]) => !metricOf(key));
+      const removed = METRICS.filter(m => old?.values[m.id] != null && values[m.id] == null);
+      if (removed.length && !await confirmDialog('Прибрати з цього заміру ' +
+          removed.map(m => '«' + m.label + '»').join(', ') + '?', { ok: 'Прибрати', danger: true })) return;
+      await onSave(date, { ...Object.fromEntries(unknown), ...values }, old);
       handle.close();
     } catch (err) {
       console.error(err);
-      toast('Не вдалося зберегти. Спробуйте ще раз.');
+      toast(err.message?.startsWith('Замір') ? err.message : 'Не вдалося зберегти. Спробуйте ще раз.');
     } finally {
       busy = false;
     }
@@ -197,7 +203,7 @@ export function measuresView({ measurements, todayStr, view = {}, onView = () =>
         toast('Такий замір уже є · ' + formatDate(date));
         return;
       }
-      openMeasureForm({ measurement: { date, values: { ...existing?.values, ...values } }, todayStr, onSave,
+      openMeasureForm({ measurements: list, measurement: { date, values: { ...existing?.values, ...values } }, todayStr, onSave,
         review: 'Accuniq · Звірте 8 показників зі звітом перед збереженням.'
           + (existing ? ' Замір за цей день оновиться. Обхвати збережено у формі.' : '') });
     } catch {

@@ -82,16 +82,17 @@ export function confirmDialog(text, { ok = 'Так', cancel = 'Скасуват�
       resolve(v);
     };
     const onKey = (e) => { if (e.key === 'Escape') close(false); };
+    const cancelBtn = h('button', { class: 'btn', onclick: () => close(false) }, cancel);
     const okBtn = h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, onclick: () => close(true) }, ok);
     ov = overlay(() => close(false));
     ov.append(h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true' },
-      h('p', { class: 'dialog-text' }, text),
+      h('div', { class: 'dialog-text' }, text),
       h('div', { class: 'dialog-actions' },
-        h('button', { class: 'btn', onclick: () => close(false) }, cancel),
+        cancelBtn,
         okBtn)));
     document.addEventListener('keydown', onKey);
     document.body.append(ov);
-    okBtn.focus();
+    (danger ? cancelBtn : okBtn).focus({ preventScroll: true });
   });
 }
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   buildPackage, parsePackage, planImport, applyImport, selectForClient, selectForTrainer, selectBackup, summaryText,
 } from '../src/core/sync.js';
-import { measurementId } from '../src/core/measure.js';
+import { measurementId, changeMeasurement, mergeMeasurement, measurementDiff } from '../src/core/measure.js';
 import { seedEquipment } from '../src/core/catalog.js';
 
 const KINDS = ['clients', 'equipment', 'sessions', 'settings', 'measurements'];
@@ -40,6 +40,52 @@ const C = (id, name) => ({ id, name, updatedAt: 1 });
 const clientFile = (state) => JSON.stringify(buildPackage('client-to-trainer', selectForTrainer(state), state.meta));
 const trainerFile = (state, clientId) => JSON.stringify(buildPackage('trainer-to-client', selectForClient(state, clientId), state.meta));
 
+test('спільний замір: незалежні правки, очищення одного поля та повернення старого файлу', () => {
+  const old = M('c1', '2026-12-19', { weight: 68, waist: 72, arm: 28 }, 100);
+  const update = (values, at) => changeMeasurement(old, { ...old, values }, at);
+  const a = update({ weight: 68, waist: 73 }, 300);
+  const b = update({ weight: 67.1, waist: 72, arm: 28 }, 400);
+  assert.deepEqual(a.fieldAt, { weight: 100, waist: 300, arm: 300 });
+  assert.deepEqual(b.fieldAt, { weight: 400, waist: 100, arm: 100 });
+  const merged = mergeMeasurement(a, b);
+  assert.deepEqual(merged.values, { weight: 67.1, waist: 73 });
+  assert.deepEqual(mergeMeasurement(b, a), merged);
+  assert.equal(mergeMeasurement(merged, old), merged);
+  assert.equal(mergeMeasurement(merged, b), merged);
+  assert.deepEqual(measurementDiff(b, merged), [
+    { key: 'waist', before: 72, after: 73 }, { key: 'arm', before: 28, after: undefined },
+  ]);
+  const same = update({ weight: 68, waist: 73, arm: 30 }, 300);
+  assert.equal(mergeMeasurement(a, same).values.arm, undefined, 'за рівного часу очищення перемагає');
+  assert.deepEqual(mergeMeasurement(a, same).values, mergeMeasurement(same, a).values);
+});
+
+test('видалений день і його повторне заповнення не відновлюють старі обхвати', () => {
+  const old = M('c1', '2026-12-19', { weight: 68, waist: 72 }, 90);
+  for (const tomb of [changeMeasurement(old, { ...old, deleted: true }, 100), { ...old, deleted: true, updatedAt: 100 }]) {
+    assert.equal(mergeMeasurement(old, tomb).deleted, true);
+    const next = changeMeasurement(tomb, { ...old, values: { weight: 65 } }, 101);
+    assert.equal(next.clearedAt, 100);
+    assert.deepEqual(mergeMeasurement(next, old).values, { weight: 65 });
+    const state = phone({ role: 'trainer', clients: [C('c1', 'Оля')], measurements: [next] });
+    const restored = importText(phone(), JSON.stringify(buildPackage('backup', selectBackup(state), state.meta)));
+    assert.deepEqual(restored.state.measurements[0], next);
+  }
+});
+
+test('коректні v2 і копії v1 читаються, пошкоджені позначки полів відхиляються', () => {
+  const old = M('c1', '2026-12-19', { weight: 68 }, 100);
+  const trainer = phone({ role: 'trainer', clients: [C('c1', 'Оля')], measurements: [old] });
+  const pkg = JSON.parse(trainerFile(trainer, 'c1'));
+  const client = phone({ role: 'client', clientId: 'c1', measurements: [{ ...old, values: { arm: 25 }, updatedAt: 125 }] });
+  assert.deepEqual(importText(client, JSON.stringify({ ...pkg, version: 2 })).state.measurements[0].values, { weight: 68, arm: 25 });
+  const legacy = { ...buildPackage('backup', selectBackup(trainer), trainer.meta), version: 1 };
+  assert.deepEqual(importText(phone(), JSON.stringify(legacy)).state.measurements, [old]);
+  for (const fieldAt of [null, [], {}, { weight: -1 }, { weight: '2' }, { weight: 120 }, { weight: 1, constructor: 2 }]) {
+    assert.equal(parsePackage(JSON.stringify({ ...pkg, measurements: [{ ...old, fieldAt }] })).ok, false);
+  }
+});
+
 test('файл тренера несе заміри лише цього клієнта; клієнт їх отримує; повторно — «Нового нічого»', () => {
   const trainer = phone({
     role: 'trainer', clients: [C('c1', 'Олена'), C('c2', 'Іван')],
@@ -56,6 +102,21 @@ test('файл тренера несе заміри лише цього кліє
   const again = importText(r.state, text);
   assert.deepEqual(again.changes.measurements, []);
   assert.equal(summaryText(again.summary), 'Нового нічого');
+});
+
+test('вага клієнта й обхвати тренера за один день зберігаються в обох напрямках і при повторі', () => {
+  const date = '2026-12-19';
+  const clients = [C('c1', 'Олена')];
+  const t = phone({ role: 'trainer', clients, measurements: [M('c1', date, { waist: 73, arm: 29 }, 100)] });
+  const c = phone({ role: 'client', clientId: 'c1', clients, measurements: [M('c1', date, { weight: 67.1 }, 200)] });
+  const merged = importText(t, clientFile(c));
+  const back = importText(c, trainerFile(merged.state, 'c1'));
+  for (const r of [merged, back, importText(c, trainerFile(t, 'c1'))]) {
+    assert.equal(r.state.measurements.length, 1);
+    assert.deepEqual(r.state.measurements[0].values, { weight: 67.1, waist: 73, arm: 29 });
+  }
+  assert.deepEqual(importText(merged.state, clientFile(back.state)).changes.measurements, []);
+  assert.deepEqual(importText(merged.state, clientFile(c)).changes.measurements, []);
 });
 
 test('файл клієнта: заміри йдуть у його картку в тренера; пізніша правка перемагає, видалення переходить', () => {
@@ -77,7 +138,7 @@ test('файл клієнта: заміри йдуть у його картку 
   });
   const r = importText(trainer, clientFile(client));
   const byDate = Object.fromEntries(r.state.measurements.map((m) => [m.date, m]));
-  assert.deepEqual(byDate['2026-12-01'].values, { weight: 62 });
+  assert.deepEqual(byDate['2026-12-01'].values, { weight: 62, 'fat-pct': 24 }, 'у старому файлі пропуск не є видаленням');
   assert.equal(byDate['2026-11-01'].deleted, true);
   assert.deepEqual(byDate['2026-10-01'].values, { weight: 64.5, waist: 70 });
   assert.equal(r.state.measurements.length, 3, 'один замір на дату — без дублів');
@@ -110,9 +171,9 @@ test('клієнт, що почав сам, переходить на id тре�
   const r = importText(client, trainerFile(trainer, 'c1'));
   assert.equal(r.state.meta.clientId, 'c1');
   const mine = live(r.state.measurements);
-  assert.deepEqual(mine.map((m) => [m.id, JSON.stringify(m.values)]).sort(), [
-    ['m-c1-2026-12-01', '{"weight":62.4,"fat-pct":24}'], // той самий день: новіша правка тренера
-    ['m-c1-2026-12-05', '{"waist":70}'],
+  assert.deepEqual(mine.map((m) => [m.id, m.values]).sort(), [
+    ['m-c1-2026-12-01', { weight: 62.4, 'fat-pct': 24 }],
+    ['m-c1-2026-12-05', { waist: 70 }],
   ]);
   assert.ok(r.state.measurements.filter((m) => m.clientId === 'own-1').every((m) => m.deleted));
 });

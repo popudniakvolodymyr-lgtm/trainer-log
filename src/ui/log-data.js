@@ -3,7 +3,7 @@
 
 import { uuid, today, settingId, choiceAdjustments } from '../core/model.js';
 import { changeSet, dropSession, tracked } from '../core/revisions.js';
-import { measurementId } from '../core/measure.js';
+import { measurementId, changeMeasurement } from '../core/measure.js';
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0));
 
@@ -207,15 +207,15 @@ export async function listMeasurements(store, clientId) {
 
 /**
  * Зберігає замір клієнта на дату: один запис на клієнта й дату (id — measurementId), нові значення
- * замінюють старі цілком; видалений раніше замір цієї дати «оживає». → запис
+ * із форми отримують окремі позначки часу у транзакції сховища; видалений раніше замір цієї дати «оживає». → запис
  */
-export async function saveMeasurement(store, { clientId, date, values }) {
-  return store.put('measurements', { id: measurementId(clientId, date), clientId, date, values: { ...values } });
+export async function saveMeasurement(store, { clientId, date, values, expected }) {
+  return store.put('measurements', { id: measurementId(clientId, date), clientId, date, values: { ...values } }, { expected });
 }
 
 /** Прибирає замір (м'яко — видалення поїде у файлі обміну). */
 export async function deleteMeasurement(store, measurement) {
-  return store.remove('measurements', measurement.id);
+  return store.put('measurements', { ...measurement, deleted: true }, { expected: measurement });
 }
 
 /** Видаляє клієнта разом з усіма його сесіями, налаштуваннями й замірами (м'яко й атомарно, щоб видалення передалось при обміні). */
@@ -233,7 +233,7 @@ export async function deleteClient(store, clientId) {
       clients: client && !client.deleted ? [tomb(client)] : [],
       sessions: sessions.map(s => dropSession(s, tomb(s).updatedAt)),
       settings: settings.map(tomb),
-      measurements: measurements.map(tomb),
+      measurements: measurements.map(m => changeMeasurement(m, tomb(m), now)),
     });
     return;
   }

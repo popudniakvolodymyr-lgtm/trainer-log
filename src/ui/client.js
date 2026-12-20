@@ -199,8 +199,8 @@ async function measuresTab(ctx, client, view) {
   return measuresView({
     measurements, todayStr: today(), view,
     onView: (patch) => patchView(client.id, patch),
-    onSave: async (date, values) => {
-      await saveMeasurement(ctx.store, { clientId: client.id, date, values });
+    onSave: async (date, values, expected) => {
+      await saveMeasurement(ctx.store, { clientId: client.id, date, values, expected });
       redraw(date === today() ? 'Замір збережено' : `Замір на ${formatDate(date)} збережено`);
     },
     onDelete: async (measurement) => {

@@ -12,6 +12,7 @@ import {
   backupDue, summaryText, exchangeFileName,
 } from '../core/sync.js';
 import { tracked } from '../core/revisions.js';
+import { metricOf, formatValue, measurementDiff, changeMeasurement, measurementId, mergeMeasurement } from '../core/measure.js';
 import { formatDate, today } from '../core/model.js';
 
 const homeFor = (meta) => {
@@ -187,6 +188,56 @@ function previewLines(state, changes) {
   return lines;
 }
 
+// Нові значення можна розгорнути списком. Кожну заміну чи видалення
+// показуємо до підтвердження і даємо залишити власне значення.
+function reviewMeasurements(state, changes, plan) {
+  const byId = new Map(state.measurements.map(m => [m.id, m]));
+  const names = new Map([...state.clients, ...changes.clients].map(c => [c.id, c.name]));
+  const additions = [], choices = [], keep = [];
+  const describe = (key, v) => v == null ? 'видалити' : formatValue(key, v);
+  for (const [i, row] of changes.measurements.entries()) {
+    let old = byId.get(row.id);
+    if (plan.adopt) {
+      if (row.clientId === state.meta.clientId) continue;
+      const moved = byId.get(measurementId(state.meta.clientId, row.date));
+      if (moved && row.clientId === plan.targetClientId) old = old ? mergeMeasurement(old, moved) : moved;
+    }
+    const who = plan.kind === 'backup' ? (names.get(row.clientId) || 'Картка') + ' · ' : '';
+    for (const { key, before, after } of measurementDiff(old, row)) {
+      const title = who + formatDate(row.date) + ' · ' + (metricOf(key)?.label || key);
+      if (before == null && !old?.fieldAt?.[key] && !old?.deleted && old?.clearedAt == null) {
+        additions.push(h('div', null, title + ' + ' + describe(key, after)));
+        continue;
+      }
+      const choose = h('select', { class: 'input', 'aria-label': title },
+        h('option', { value: 'file' }, after == null ? 'Видалити за файлом' : 'З файлу · ' + describe(key, after)),
+        h('option', { value: 'local' }, before == null ? 'Залишити порожнім' : 'Залишити · ' + describe(key, before)));
+      choices.push(h('label', { class: 'measure-choice' }, h('b', null, title),
+        h('span', null, (before == null ? 'Немає' : describe(key, before)) + ' → ' + describe(key, after)), choose));
+      keep.push({ i, key, before, choose });
+    }
+  }
+  const details = additions.length ? h('details', { open: additions.length <= 5 },
+    h('summary', null, 'Нові значення · ' + additions.length), additions) : null;
+  return {
+    node: choices.length || details ? h('div', { class: 'measure-review' }, choices, details) : null,
+    apply() {
+      const edits = new Map();
+      for (const { i, key, before, choose } of keep) {
+        if (choose.value !== 'local') continue;
+        const row = changes.measurements[i];
+        const values = edits.get(i) || { ...(row.deleted ? {} : row.values) };
+        if (before == null) delete values[key]; else values[key] = before;
+        edits.set(i, values);
+      }
+      for (const [i, values] of edits) {
+        const row = changes.measurements[i];
+        changes.measurements[i] = changeMeasurement(row, { ...row, deleted: false, values });
+      }
+    },
+  };
+}
+
 /**
  * Відкрити файл обміну або копію.
  * opts.expect — які види приймає ця кнопка: ['client-to-trainer'] | ['trainer-to-client'] | ['backup'].
@@ -242,7 +293,10 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
         ...lines,
         'У налаштуваннях можна буде скасувати цей імпорт. Він замінить попередню точку відновлення.',
       ].filter(Boolean).join('\n');
-      if (!await confirmDialog(details, { ok: pkg.kind === 'backup' ? 'Відновити' : 'Імпортувати' })) return;
+      const review = reviewMeasurements(state, changes, plan);
+      const contents = review.node ? h('div', null, details, review.node) : details;
+      if (!await confirmDialog(contents, { ok: pkg.kind === 'backup' ? 'Відновити' : 'Імпортувати' })) return;
+      review.apply();
       await ctx.store.importChanges(changes, state);
     }
 

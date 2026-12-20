@@ -4,7 +4,7 @@ import { exchange, pairing } from '../core/online.js';
 
 const running = new Set();
 const issues = new Set();
-const idle = () => !document.hidden && navigator.onLine && !document.querySelector('[role=dialog], input:focus, textarea:focus');
+const idle = () => !document.hidden && navigator.onLine && !document.querySelector('[role=dialog], [role=alertdialog], input:focus, textarea:focus');
 
 async function sync(store, link, active) {
   if (running.has(link.id)) throw Error('busy');

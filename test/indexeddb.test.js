@@ -345,10 +345,27 @@ async function exerciseStore(reports, code) {
   await other.setMeta({ role: 'client', clientId: 'c' });
   await other.put('clients', demo);
   const clientLink = await exchange(other, pairing(invitation, 'c', 'client'));
+  const { saveMeasurement } = await import('/src/ui/log-data.js');
+  const measureDay = { clientId: 'c', date: today() };
+  const localMeasure = await saveMeasurement(db, { ...measureDay, values: { waist: 73, arm: 29 } });
+  await saveMeasurement(other, { ...measureDay, values: { weight: 67.1 } });
+  const beforeSync = await db.snapshot();
   check((await other.getMeta()).programs.c.days.some(day => day.length), 'програма через сервер');
   await addSet(other, { ...bench, set: { reps: 10, weight: 40 } });
-  await exchange(other, clientLink.link);
+  const sent = await exchange(other, clientLink.link);
   await exchange(db, (await db.links())[0]);
+  await exchange(other, sent.link);
+  for (const device of [db, other]) {
+    const { values } = await device.get('measurements', localMeasure.id);
+    check(values.waist === 73 && values.arm === 29 && values.weight === 67.1, 'обхвати та вага на двох телефонах');
+  }
+  let refused = false;
+  try { await saveMeasurement(db, { ...measureDay, values: { waist: 74 }, expected: localMeasure }); }
+  catch (err) { refused = err.message.includes('змінився'); }
+  check(refused, 'форма зі старими даними не перезаписує імпорт');
+  refused = false;
+  try { await db.clearAll(beforeSync); } catch (err) { refused = err.message.includes('змінилися'); }
+  check(refused && (await db.get('measurements', localMeasure.id)).values.weight === 67.1, 'зміна ролі не очищує нових даних');
   check((await listSessions(db, 'c', { exerciseId: bench.exerciseId }))[0].sets[0].weight === 40, 'підхід через сервер');
   other.close();
   const { clockButton, restAfterSet } = await import('/src/ui/clock.js');

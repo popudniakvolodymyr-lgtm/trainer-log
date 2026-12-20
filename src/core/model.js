@@ -362,6 +362,12 @@ export function localRecordCounts(state = {}, meta = {}) {
     settings: live(state.settings).length,
     equipment: live(state.equipment).filter((e) => (e.updatedAt || 0) > 0).length,
     measurements: live(state.measurements).length,
+    programs: Object.keys(meta.programs || {}).length,
+    goals: Object.values(meta.goals || {}).reduce((n, p) => n + (p?.items?.length || 0), 0),
+    alternatives: Object.values(meta.alternatives || {}).reduce((n, p) => n + Object.keys(p?.rules || {}).length, 0),
+    favorites: Object.values(meta.gym || {}).reduce((n, p) =>
+      n + (p?.favorites?.length || 0) + (p?.favoriteExercises?.length || 0), 0),
+    gym: Object.keys(meta.gym || {}).length,
   };
 }
 
