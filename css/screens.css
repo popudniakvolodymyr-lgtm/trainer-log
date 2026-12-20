@@ -685,6 +685,18 @@ body:has(.clock) .toast.cat-toast {
 .gym-home .eq-recent .eq-btn { background: var(--surface); border-color: var(--line); }
 .gym-home .gym-star { color: #61736c; }
 .gym-home .gym-star[aria-pressed=true] { color: #784600; }
+.active-clients { margin-block: 8px 16px; }
+.active-clients h2 { margin-bottom: 9px; font-size: 1.08rem; }
+.active-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr)); gap: 8px; }
+.active-client {
+  text-decoration: none; color: var(--text); display: grid; align-content: start; gap: 4px;
+  padding: 12px; background: var(--primary-soft); border: 1px solid var(--primary-glow); border-radius: 16px;
+  overflow-wrap: anywhere; line-height: 1.2;
+}
+.active-client small { color: var(--muted); font-size: .84rem; }
+.active-rest { color: var(--primary); font-weight: 800; font-size: 1.26rem; font-variant-numeric: tabular-nums; }
+.client-filters { margin-bottom: 12px; }
+.rest-hint { color: var(--muted); display: block; font-size: .9rem; margin: 4px 0; }
 .trainer-home .home-hero { margin-bottom: 14px; }
 .trainer-home .client-row { border-radius: 20px; }
 .client-name { gap: 10px; font-size: 1.05rem; }
@@ -708,6 +720,6 @@ body:has(.clock) .toast.cat-toast {
 .gym-home .gym-card:only-child .eq-text { padding: 0; min-width: 0; overflow-wrap: anywhere; }
 body:has(.home-dock) .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
 @media (max-width: 350px) {
-  .home-topbar .topbar-title svg { display: none; }
+  .home-topbar:not(:has(.has-time)) .topbar-title svg { display: none; }
   .hero-summary { font-size: .76rem; }
 }

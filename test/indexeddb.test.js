@@ -319,7 +319,7 @@ async function exerciseStore(reports, code) {
   saveSet.click();
   await closed();
   check((await listSessions(db, 'c'))[0].sets[1].warmup, 'розминка з форми');
-  const left = JSON.parse(localStorage.getItem('trainer-log:clock')).timer.endsAt - Date.now();
+  const left = JSON.parse(localStorage.getItem('trainer-log:clock')).clients.find(t => t.id === 'c').timer.endsAt - Date.now();
   check(left > 25000 && left <= 30000, 'таймер вправи');
   (await waitFor('.gym-undo')).click();
   (await waitFor('.dialog-actions .btn-primary')).click();
@@ -413,7 +413,17 @@ async function exerciseStore(reports, code) {
     }
     createGain() { return { connect() {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } }; }
   };
-  const clock = clockButton();
+  const ada = { id: 'a', name: 'Ада' }, max = { id: 'm', name: 'Макс' };
+  const clock = clockButton(ada.id, [ada, max]);
+  restAfterSet(60, ada);
+  const savedTimers = () => JSON.parse(localStorage.getItem('trainer-log:clock')).clients;
+  const adaEnd = savedTimers()[0].timer.endsAt;
+  clockButton(max.id);
+  check(clock.textContent.includes('Ада'), 'чужа пауза підписана');
+  restAfterSet(90, max);
+  check(clock.textContent.includes('Макс') && savedTimers().find(t => t.id === 'a').timer.endsAt === adaEnd,
+    'незалежний відлік другого клієнта');
+  clockButton('', []);
   root.replaceChildren(clock);
   clock.click();
   document.querySelector('#clock-test').click();

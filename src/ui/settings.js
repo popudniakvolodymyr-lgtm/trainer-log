@@ -1,3 +1,4 @@
+import { clearClientTimers } from './clock.js';
 import { reminderCard, stopPush } from './reminders.js';
 // Екран «Налаштування»: роль, місце під обмін файлами й копію, про програму.
 
@@ -115,6 +116,7 @@ export async function changeRole(ctx, { ask = askRoleChange } = {}) {
   info.reminder = !!reminder?.enabled;
   if (!await ask(info, ctx)) return false;
   await ctx.store.clearAll(state);
+  clearClientTimers();
   if (reminder?.push) await stopPush(ctx.store, { reminder, link: links.find(l => l.id === reminder.id) });
   ctx.navigate('#/start');
   return true;

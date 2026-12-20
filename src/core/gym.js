@@ -82,6 +82,7 @@ export function validGym(meta, isId) {
       && (p.favoriteExercises === undefined || list(p.favoriteExercises))
       && (p.rest === undefined || dict(p.rest, n => Number.isInteger(n) && n >= 5 && n <= 3600))
       && (p.pairs === undefined || dict(p.pairs, isId))
+      && (p.archived === undefined || typeof p.archived === 'boolean')
       && (p.started == null || time(p.started))
       && (p.durations === undefined || dict(p.durations, time))));
 }

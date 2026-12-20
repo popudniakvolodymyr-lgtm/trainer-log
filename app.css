@@ -101,6 +101,9 @@ a { color: var(--primary); }
   background: var(--primary-soft); color: var(--primary);
   border: 1px solid var(--primary-glow);
 }
+.clock-btn.has-time { gap: 5px; padding-inline: 9px; white-space: nowrap; }
+.clock-owner { max-width: min(24vw, 125px); overflow: hidden; text-overflow: ellipsis; font-size: .78rem; }
+.clock-owner + span { font-size: .88rem; }
 .clock-btn.is-paused { opacity: 0.68; }
 .clock-btn.is-done {
   background: var(--danger); color: #fff; border-color: var(--danger);

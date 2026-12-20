@@ -22,18 +22,42 @@ const ICON = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"
 
 function load() {
   try {
-    return restoreClock(JSON.parse(localStorage.getItem(KEY) || 'null'));
+    return JSON.parse(localStorage.getItem(KEY) || 'null');
   } catch {
     return null;
   }
 }
 
-const state = (typeof localStorage !== 'undefined' && load())
+const stored = load();
+const state = restoreClock(stored)
   || { timer: newTimer(), stopwatch: newStopwatch(), auto: true, tab: 'timer' };
 
+// Порожній id — попередній спільний таймер. Його тривалість є типовою
+// для нових клієнтів. Імена читаємо з журналу, у localStorage їх немає.
+const timers = new Map([['', state]]);
+for (const item of Array.isArray(stored?.clients) ? stored.clients : []) {
+  if (typeof item?.id === 'string' && item.id) timers.set(item.id, { timer: restoreClock(item).timer });
+}
+let owners = new Map();
+let current = '';
+let shown = '';
+function forOwner(id) {
+  if (!timers.has(id)) timers.set(id, { timer: newTimer(state.timer.duration) });
+  return timers.get(id);
+}
+const activeTimers = now => [...timers].filter(([, t]) => timerStatus(t.timer, now) !== 'idle');
+const ownerName = id => id ? (owners.get(id) || 'Клієнт') : 'Загальний';
+export function clearClientTimers(id) {
+  for (const key of timers.keys()) if (key && (!id || id === key)) timers.delete(key);
+  if (id) owners.delete(id); else owners.clear();
+  if (!id || id === current) current = '';
+  if (typeof document === 'undefined') { save(); return; }
+  changed();
+}
 function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const clients = [...timers].filter(([id]) => id).map(([id, t]) => ({ id, timer: t.timer }));
+    localStorage.setItem(KEY, JSON.stringify({ ...state, clients }));
   } catch { /* сховище недоступне — відлік живе до закриття програми */ }
 }
 
@@ -71,13 +95,13 @@ function beep() {
   }
 }
 
-function signal(test = false) {
+function signal(test = false, names = '') {
   try { if (signals.sound) beep(); } catch { /* вібрація окремо */ }
   try {
     if (signals.vibration && navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 450]);
   } catch { /* вібрації немає (iPhone) */ }
   const body = test ? (!signals.sound && !(signals.vibration && navigator.vibrate) ? 'Лише повідомлення. Тихо, як кіт.' : 'Раз, два, три. Чутно мене?') : 'Перерва скінчилась. Клади телефон, бери гантелі!';
-  catPopup(body, test ? 'Штрих · перевірка' : 'Час наступного підходу');
+  catPopup(body, test ? 'Штрих · перевірка' : (names ? names + ' · ' : '') + 'Час наступного підходу');
   if (document.hidden && !test) systemNotice(body, 'cat-rest', true);
 }
 
@@ -102,7 +126,9 @@ function signalControls() {
 // --- екран не гасне, поки йде відлік ----------------------------------------------------------
 
 let lock = null;
-const isActive = (now = Date.now()) => timerStatus(state.timer, now) === 'running' || stopwatchRunning(state.stopwatch);
+const isActive = (now = Date.now()) => stopwatchRunning(state.stopwatch)
+  || [...timers.values()].some(t => timerStatus(t.timer, now) === 'running');
+const needsTicks = now => isActive(now) || [...timers.values()].some(t => timerStatus(t.timer, now) === 'done');
 
 async function syncWakeLock() {
   const need = isActive() && document.visibilityState === 'visible';
@@ -125,45 +151,69 @@ let button = null;
 let panel = null; // відкрита панель: { handle, draw(), tick() }
 let ticking = null;
 
+export function restLabel(id, now = Date.now()) {
+  const timer = timers.get(id)?.timer;
+  if (!timer) return '';
+  const status = timerStatus(timer, now);
+  if (status === 'idle') return '';
+  if (status === 'done') return 'Час підходу';
+  return (status === 'paused' ? 'Пауза · ' : '') + formatClock(timerLeft(timer, now), { ceil: true });
+}
+
 function paintButton(now) {
   if (!button) return;
-  const status = timerStatus(state.timer, now);
-  let label = null;
-  if (status === 'running' || status === 'paused' || status === 'done') label = formatClock(timerLeft(state.timer, now), { ceil: true });
-  else if (stopwatchRunning(state.stopwatch)) label = formatClock(stopwatchElapsed(state.stopwatch, now));
-  const key = `${label}|${status}`;
+  const active = activeTimers(now);
+  const first = active.find(([id]) => id === current) || active.find(([, t]) => timerStatus(t.timer, now) === 'running') || active[0];
+  shown = first ? first[0] : current;
+  const timer = first?.[1].timer;
+  const status = timer ? timerStatus(timer, now) : 'idle';
+  let label = timer ? formatClock(timerLeft(timer, now), { ceil: true }) : null;
+  if (!timer && stopwatchRunning(state.stopwatch)) label = formatClock(stopwatchElapsed(state.stopwatch, now));
+  const name = timer && shown ? ownerName(shown) : '';
+  const other = active.length > 1 ? ' +' + (active.length - 1) : '';
+  const key = [name, label, status, other].join('|');
   if (button.dataset.shown === key) return;
   button.dataset.shown = key;
   button.classList.toggle('has-time', label !== null);
   button.classList.toggle('is-done', status === 'done');
   button.classList.toggle('is-paused', status === 'paused');
   if (label === null) button.innerHTML = ICON;
-  else button.textContent = label;
-  button.setAttribute('aria-label', label === null ? 'Таймер і секундомір' : `Таймер і секундомір: ${label}`);
+  else button.replaceChildren(...(name ? [h('span', { class: 'clock-owner' }, name)] : []),
+    h('span', null, label + other));
+  button.setAttribute('aria-label', ['Таймер і секундомір', name, label, other].filter(Boolean).join(' · '));
 }
 
 function tick() {
   const now = Date.now();
-  const status = timerStatus(state.timer, now);
-  if (status === 'done') {
-    if (!state.timer.rang) {
-      const late = now - state.timer.endsAt > LATE_MS;
-      state.timer = timerRang(state.timer);
-      save();
-      if (late) toast('Час відпочинку вийшов');
-      else signal();
-      if (panel) panel.draw();
-      syncWakeLock();
-    } else if (now - state.timer.endsAt > DONE_SHOWN_MS) {
-      state.timer = timerReset(state.timer);
-      save();
-      if (panel) panel.draw();
+  const finished = [];
+  let saveNeeded = false;
+  for (const [id, slot] of timers) {
+    if (timerStatus(slot.timer, now) !== 'done') continue;
+    if (!slot.timer.rang) {
+      if (now - slot.timer.endsAt <= LATE_MS) finished.push(ownerName(id));
+      else toast(ownerName(id) + ' · Час відпочинку вийшов');
+      slot.timer = timerRang(slot.timer);
+      saveNeeded = true;
+    }
+    if (now - slot.timer.endsAt > DONE_SHOWN_MS) {
+      slot.timer = timerReset(slot.timer);
+      saveNeeded = true;
     }
   }
+  if (saveNeeded) {
+    save();
+    if (finished.length) signal(false, finished.join(', '));
+    panel?.draw();
+    syncWakeLock();
+  }
   paintButton(now);
-  if (panel) panel.tick(now);
-  // «0:00» ще висить у шапці — тікаємо далі, щоб прибрати його вчасно.
-  if (!isActive(now) && timerStatus(state.timer, now) !== 'done' && ticking) {
+  for (const el of document.querySelectorAll('[data-rest-owner]')) {
+    const text = restLabel(el.dataset.restOwner, now);
+    if (el.textContent !== text) el.textContent = text;
+    el.hidden = !text;
+  }
+  panel?.tick(now);
+  if (!needsTicks(now) && ticking) {
     clearInterval(ticking);
     ticking = null;
   }
@@ -171,14 +221,21 @@ function tick() {
 
 function changed() {
   save();
-  if (!ticking && (isActive() || timerStatus(state.timer, Date.now()) === 'done')) ticking = setInterval(tick, TICK_MS);
+  if (!ticking && needsTicks(Date.now())) ticking = setInterval(tick, TICK_MS);
   tick();
   if (panel) panel.draw();
   syncWakeLock();
 }
 
 /** Кнопка для шапки: одна на програму, шапка лише переставляє її при кожному перемальовуванні. */
-export function clockButton() {
+export function clockButton(clientId = '', clients = null) {
+  if (clients) {
+    owners = new Map(clients.map(c => [c.id, c.name]));
+    let removed = false;
+    for (const id of timers.keys()) if (id && !owners.has(id)) { timers.delete(id); removed = true; }
+    if (removed) save();
+  }
+  current = clientId || '';
   if (!button) {
     button = h('button', { class: 'btn-icon clock-btn', type: 'button', id: 'clock-btn', onclick: openClock });
     document.addEventListener('visibilitychange', () => {
@@ -196,11 +253,13 @@ export function clockButton() {
 }
 
 /** Підхід на сьогодні записано — почати відпочинок (якщо «Запускати після кожного підходу» ввімкнено). */
-export function restAfterSet(seconds) {
+export function restAfterSet(seconds, client = null) {
   if (!state.auto) return false;
   // Індивідуальна тривалість стосується тільки поточного відліку.
-  const duration = state.timer.duration;
-  state.timer = { ...timerRestart(state.timer, Date.now(), seconds), duration };
+  if (client) owners.set(client.id, client.name);
+  const slot = forOwner(client?.id || '');
+  const duration = slot.timer.duration;
+  slot.timer = { ...timerRestart(slot.timer, Date.now(), seconds), duration };
   changed();
   return true;
 }
@@ -214,6 +273,17 @@ function openClock() {
   unlockAudio();
   const root = h('div', { class: 'clock' });
   let display = null;
+  let selected = shown;
+  let slot = forOwner(selected);
+  function ownerPicker(now) {
+    const ids = new Set([current, selected, ...activeTimers(now).map(([id]) => id), '']);
+    if (ids.size === 1) return null;
+    const picker = h('select', { class: 'input', id: 'clock-owner', 'aria-label': 'Чий таймер',
+      onchange: () => { selected = picker.value; slot = forOwner(selected); draw(); root.querySelector('#clock-owner')?.focus(); } },
+      [...ids].map(id => h('option', { value: id }, ownerName(id))));
+    picker.value = selected;
+    return picker;
+  }
 
   const act = (fn) => () => {
     unlockAudio();
@@ -227,30 +297,30 @@ function openClock() {
   }, label);
 
   function drawTimer(now) {
-    const status = timerStatus(state.timer, now);
+    const status = timerStatus(slot.timer, now);
     display = h('div', {
       class: `clock-time${status === 'done' ? ' is-done' : ''}`, id: 'clock-time', role: 'timer', 'aria-live': 'off',
-    }, formatClock(timerLeft(state.timer, now), { ceil: true }));
+    }, formatClock(timerLeft(slot.timer, now), { ceil: true }));
     const presets = h('div', { class: 'clock-presets', role: 'group', 'aria-label': 'Тривалість відпочинку' },
       PRESETS.map((sec) => h('button', {
-        class: `btn clock-preset${status === 'idle' && state.timer.duration === sec ? ' is-active' : ''}`, type: 'button',
+        class: `btn clock-preset${status === 'idle' && slot.timer.duration === sec ? ' is-active' : ''}`, type: 'button',
         dataset: { seconds: String(sec) },
-        onclick: act(() => { state.timer = timerPreset(state.timer, sec); }),
+        onclick: act(() => { slot.timer = timerPreset(slot.timer, sec); }),
       }, formatClock(sec * 1000))));
     const adjust = h('div', { class: 'clock-row' },
       h('button', {
         class: 'btn', type: 'button', id: 'clock-minus', disabled: status === 'done',
-        onclick: act((t) => { state.timer = timerAdjust(state.timer, -STEP_SECONDS, t); }),
+        onclick: act((t) => { slot.timer = timerAdjust(slot.timer, -STEP_SECONDS, t); }),
       }, `− ${STEP_SECONDS} с`),
       h('button', {
         class: 'btn', type: 'button', id: 'clock-plus', disabled: status === 'done',
-        onclick: act((t) => { state.timer = timerAdjust(state.timer, STEP_SECONDS, t); }),
+        onclick: act((t) => { slot.timer = timerAdjust(slot.timer, STEP_SECONDS, t); }),
       }, `+ ${STEP_SECONDS} с`));
     const main = status === 'running'
-      ? big('Пауза', act((t) => { state.timer = timerPause(state.timer, t); }), true, 'clock-main')
+      ? big('Пауза', act((t) => { slot.timer = timerPause(slot.timer, t); }), true, 'clock-main')
       : big(status === 'paused' ? 'Продовжити' : status === 'done' ? 'Ще раз' : 'Старт',
-        act((t) => { state.timer = timerStart(state.timer, t); }), true, 'clock-main');
-    const reset = big('Скинути', act(() => { state.timer = timerReset(state.timer); }), false, 'clock-reset', status === 'idle');
+        act((t) => { slot.timer = timerStart(slot.timer, t); }), true, 'clock-main');
+    const reset = big('Скинути', act(() => { slot.timer = timerReset(slot.timer); }), false, 'clock-reset', status === 'idle');
     const auto = h('input', { type: 'checkbox', id: 'clock-auto', class: 'clock-check' });
     auto.checked = state.auto;
     auto.addEventListener('change', () => {
@@ -258,7 +328,7 @@ function openClock() {
       save();
     });
     return [
-      display, presets, adjust, main, reset,
+      ownerPicker(now), display, presets, adjust, main, reset,
       h('label', { class: 'clock-auto', for: 'clock-auto' }, auto, h('span', null, 'Запускати після кожного підходу')),
       signalControls(),
       h('p', { class: 'muted clock-note' },
@@ -304,7 +374,7 @@ function openClock() {
       if (!display) return;
       const text = state.tab === 'stopwatch'
         ? formatClock(stopwatchElapsed(state.stopwatch, now), { tenths: true })
-        : formatClock(timerLeft(state.timer, now), { ceil: true });
+        : formatClock(timerLeft(slot.timer, now), { ceil: true });
       if (display.textContent !== text) display.textContent = text;
     },
   };

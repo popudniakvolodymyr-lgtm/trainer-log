@@ -200,7 +200,7 @@ export async function renderExercise(container, ctx) {
         await addSet(store, { ...common, set, date: day });
         // Підхід на сьогодні — починається відпочинок (кардіо не рахуємо; запис заднім числом — теж).
         if (day === todayStr && weightMode !== 'cardio') restAfterSet(profileOf(meta, client.id).rest?.[exercise.id]
-          ?? plannedToday(meta, client.id, day, exercise.id)?.rest);
+          ?? plannedToday(meta, client.id, day, exercise.id)?.rest, client);
         // Підхід на сьогодні: вибраний хват стає налаштуванням (схема показує те саме).
         // Минула дата — лише сам підхід.
         if (day === todayStr && set.adj) {
@@ -288,7 +288,7 @@ export async function renderExercise(container, ctx) {
         : null),
     exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
     planned && logDate === todayStr ? h('p', { class: 'plan-hint' }, 'План · ' + prescription(planned)) : null,
-    await exerciseTools(ctx, common, weightMode, stay),
+    await exerciseTools(ctx, common, weightMode, stay, planned?.rest),
     equipment.id === 'eq-bb-bench' && exercise.id === 'eq-bb-bench-a' ? benchButton() : null,
     past && equipment.adjustments?.some(a => !a.deleted) ? h('div', { class: 'past-settings' },
       h('strong', null, 'Налаштування на ' + formatDate(logDate)),

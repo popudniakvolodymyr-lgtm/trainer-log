@@ -151,7 +151,7 @@ async function navigate(hash) {
   else location.hash = hash;
 }
 
-function renderTopbar(meta, route) {
+function renderTopbar(meta, route, params, clients) {
   const home = homeFor(meta);
   const atHome = location.hash === home;
   const dashboard = route.name === 'clients' || route.name === 'client';
@@ -163,7 +163,7 @@ function renderTopbar(meta, route) {
     }, '‹'),
     h('a', { class: 'topbar-title', href: home, 'aria-label': 'Журнал тренера' }, dashboard ? glyph('menu', 28) : h('img', { class: 'cat-logo', src: 'icons/shtrykh-icon-192.png', alt: '' }),
       h('span', null, 'Журнал тренера')),
-    route.bare ? null : clockButton(),
+    route.bare ? null : clockButton(params.clientId || meta.clientId || '', clients),
     route.bare ? null : h('a', {
       class: 'btn-icon', href: '#/settings', 'aria-label': 'Налаштування',
       'aria-current': route.name === 'settings' ? 'page' : null,
@@ -209,7 +209,9 @@ async function render() {
       h('p', null, 'Спробуйте оновити сторінку. Ваші дані на місці.')));
   }
   if (id !== renderId) return;
-  renderTopbar(meta, route);
+  const clients = route.bare ? [] : await store.all('clients');
+  if (id !== renderId) return;
+  renderTopbar(meta, route, params, clients);
   const v = view();
   v.dataset.screen = route.name;
   mount(v, container);

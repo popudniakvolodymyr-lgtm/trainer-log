@@ -1,3 +1,4 @@
+import { clearClientTimers } from './clock.js';
 import { h, sheet, toast, confirmDialog, sheetHistorySettled } from './dom.js';
 import { formatDate, today } from '../core/model.js';
 import { PRESETS, formatClock } from '../core/timer.js';
@@ -55,6 +56,7 @@ export function workoutPanel(ctx, { clientId, sessions, todayStr }) {
       if (old.started !== started) throw new Error('Стан тренування змінився');
       return workoutChange(old);
     });
+    if (started) clearClientTimers(clientId);
     await ctx.rerender();
     toast(started ? 'Тренування завершено' : 'Тренування розпочато');
   };
@@ -64,7 +66,7 @@ export function workoutPanel(ctx, { clientId, sessions, todayStr }) {
     h('div', { class: 'gym-stats' }, [['Вправи', exercises], ['Підходи', work], ['Розминка', warm]].map(
       ([name, n]) => h('div', null, h('strong', null, n), name))),
     minutes ? h('p', null, 'Кардіо · ' + minutes + ' хв') : null,
-    button(started ? 'Завершити тренування' : completed ? 'Продовжити тренування' : 'Почати тренування',
+    button(started ? 'Завершити тренування' : completed ? 'Продовжити відлік' : 'Увімкнути відлік тренування',
       toggle, 'btn btn-big ' + (started ? '' : 'btn-primary')));
 }
 
@@ -91,10 +93,12 @@ function chooseExercises(items, title, selection, save, multiple) {
     !multiple && selection.length ? button('Роз’єднати пару', () => finish([])) : null), { title });
 }
 
-export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay) {
+export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, plannedRest = null) {
   const { store, meta, params, navigate } = ctx;
   const profile = profileOf(meta, clientId);
   const rest = profile.rest?.[exerciseId];
+  const pauseHint = rest ? 'Ваша пауза · ' + rest + ' с' + (plannedRest && plannedRest !== rest ? ' (у плані ' + plannedRest + ' с)' : '')
+    : plannedRest ? 'Пауза за планом · ' + plannedRest + ' с' : '';
   const pair = profile.pairs?.[exerciseId];
   const alternatives = rulesOf(meta, clientId)[exerciseId] || [];
   const [equipment, undo] = await Promise.all([store.all('equipment'), store.lastSetChange(clientId, exerciseId)]);
@@ -122,6 +126,7 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay) {
       panel.close();
     }
     const panel = sheet(h('div', { class: 'stack' },
+      pauseHint ? h('strong', null, pauseHint) : null,
       h('p', { class: 'muted' }, 'Після підходу таймер запуститься, якщо ввімкнено автозапуск.'),
       h('div', { class: 'gym-tools' }, PRESETS.map(n => button(n + ' с', () => set(n)))),
       h('label', null, 'Свій час у секундах', input),
@@ -155,6 +160,7 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay) {
     toast('Останню зміну скасовано');
   };
   return h('div', { class: 'gym-actions' },
+    mode !== 'cardio' && pauseHint ? h('small', { class: 'rest-hint' }, pauseHint) : null,
     partner ? h('a', { class: 'btn gym-partner', href: partner.href, onclick: e => {
       if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
@@ -162,7 +168,7 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay) {
       ctx.rerender();
     } }, '⇄ ' + partner.label) : null,
     h('div', { class: 'gym-tools' },
-      mode !== 'cardio' ? button(rest ? 'Пауза · ' + rest + ' с' : 'Відпочинок', restPicker) : null,
+      mode !== 'cardio' ? button('Відпочинок', restPicker) : null,
       button(pair ? 'Змінити пару' : 'Суперсет', pairPicker),
       button('Заміна' + (alternatives.length ? ' · ' + alternatives.length : ''), substitutes)),
     undo ? button('↶ Скасувати останню зміну підходу', revert, 'gym-undo') : null);
