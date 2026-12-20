@@ -54,12 +54,19 @@ function askClientName(ctx) {
       }
     },
   },
+  h('button', {
+    class: 'btn btn-big', type: 'button', id: 'client-open-card',
+    onclick: () => {
+      close();
+      openFile(ctx, { expect: ['trainer-to-client'], title: 'Відкрити картку тренера' });
+    },
+  }, 'Відкрити картку від тренера'),
+  h('p', { class: 'muted' }, 'Або почніть самостійно. Згодом записи можна об’єднати з карткою тренера.'),
   h('label', { class: 'label', for: 'client-name' }, 'Ваше ім\'я'),
   input,
   error,
   h('button', { class: 'btn btn-primary btn-big', type: 'submit' }, 'Почати')),
   { title: 'Я клієнт' });
-  setTimeout(() => input.focus(), 50);
   return s;
 }
 
@@ -74,7 +81,7 @@ export function renderStart(container, ctx) {
       h('div', { class: 'start-head' },
         h('img', { src: 'icons/shtrykh-icon-192.png', alt: '', width: 72, height: 72, class: 'start-logo' }),
         h('h1', null, 'Журнал тренера'),
-        h('p', { class: 'muted' }, 'Записи тренувань і налаштування тренажерів залу APOLLO NEXT 023. Дані зберігаються лише на цьому телефоні.')),
+        h('p', { class: 'muted' }, 'Записи тренувань і налаштування тренажерів залу APOLLO NEXT 023. Журнал працює офлайн. Онлайн-обмін вмикається окремо.')),
       h('div', { class: 'start-actions' },
         h('div', null,
           h('button', { class: 'btn btn-primary btn-big', type: 'button', id: 'role-trainer', onclick: chooseTrainer }, 'Я тренер'),

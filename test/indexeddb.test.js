@@ -252,6 +252,13 @@ async function exerciseStore(reports, code) {
   const exchangeToggle = root.querySelector('[aria-controls="home-exchange"]');
   exchangeToggle.click();
   check(!root.querySelector('#home-exchange').hidden, 'відкриття обміну');
+  check(root.querySelector('#open-card-file').textContent.includes('клієнта'), 'отримання через картку');
+  root.querySelector('#send-file').click();
+  const sharing = await waitFor('.outgoing-summary');
+  check(sharing.textContent.includes('Тест') && sharing.textContent.includes('замірів'), 'що і кому надсилається');
+  document.querySelector('.dialog-actions button').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  check(!await db.lastExport('c'), 'скасування передачі не позначає файл як створений');
   exchangeToggle.click();
   check(root.querySelector('#home-exchange').hidden, 'закриття обміну');
   const chooseGroup = id => root.querySelector('.group-strip [data-group="' + id + '"]').click();

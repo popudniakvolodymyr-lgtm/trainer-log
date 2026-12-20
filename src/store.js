@@ -298,6 +298,22 @@ export async function openStore({
       return true;
     },
 
+    // Час створення файла стосується цього пристрою, не є квитанцією про отримання.
+    async lastExport(id) {
+      const all = await req(db.transaction(META).objectStore(META).get('exports'));
+      return all?.find(item => item.id === id)?.at;
+    },
+
+    async recordExport(id, at) {
+      const tx = db.transaction([META, 'clients'], 'readwrite');
+      const os = tx.objectStore(META);
+      const card = await req(tx.objectStore('clients').get(id));
+      if (!card || card.deleted) throw new Error('Картки не знайдено');
+      const all = (await req(os.get('exports'))) || [];
+      os.put([...all.filter(item => item.id !== id), { id, at }], 'exports');
+      await done(tx);
+    },
+
     async links() {
       return (await req(db.transaction(META).objectStore(META).get('links'))) || [];
     },
@@ -387,6 +403,7 @@ export async function openStore({
       const meta = { ...DEFAULT_META(), ...(snap.meta || {}), deviceId: cur.deviceId };
       tx.objectStore(META).delete('catReminder');
       tx.objectStore(META).delete('links');
+      tx.objectStore(META).delete('exports');
       tx.objectStore(META).delete(UNDO);
       tx.objectStore(META).delete(SET_UNDO);
       tx.objectStore(META).put(meta, META_KEY);

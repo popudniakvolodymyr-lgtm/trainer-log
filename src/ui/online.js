@@ -15,6 +15,7 @@ async function sync(store, link, active) {
     const result = await exchange(store, link, active);
     await store.changeLink(link.id, result.link, link.at ? link : undefined);
     issues.delete(link.id);
+    document.getElementById('home-exchange')?.dispatchEvent(new Event('refresh'));
     return result;
   } catch (err) {
     issues.add(link.id);
@@ -93,6 +94,7 @@ export function onlineButton(ctx, client) {
               await store.setReminder({ ...prefs, push: false, scheduled: null }, prefs);
             }
             await store.changeLink(id, null, current);
+            document.getElementById('home-exchange')?.dispatchEvent(new Event('refresh'));
           }
           panel.close();
         }));

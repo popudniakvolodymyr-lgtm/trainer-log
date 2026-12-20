@@ -146,6 +146,7 @@ export function clientHeading(ctx, client, sessions, equipment, exchange = null)
     const toggle = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': exchange.id,
       onclick: () => {
         exchange.hidden = !exchange.hidden;
+        exchange.dispatchEvent(new Event('refresh'));
         toggle.setAttribute('aria-expanded', String(!exchange.hidden));
       } }, glyph('exchange', 17), 'Обмін');
     program.prepend(glyph('program', 17));

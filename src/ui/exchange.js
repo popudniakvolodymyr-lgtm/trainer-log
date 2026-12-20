@@ -47,7 +47,7 @@ function showMessage(title, text, extra = null) {
 /** Ділиться файлом; підказує, якщо файл лише завантажено. → результат shareFile */
 async function deliver(filename, text, { hint, title }) {
   const done = (res) => {
-    if (res === 'shared') toast('Готово');
+    if (res === 'shared') toast('Файл створено');
     if (res === 'downloaded') {
       showMessage(title, `Файл «${filename}» збережено в «Завантаження». ${hint}`);
     }
@@ -77,33 +77,44 @@ async function deliver(filename, text, { hint, title }) {
 
 const sendHint = (to) => `Надішліть його ${to} в Telegram або Viber: скріпка → «Файл» → виберіть цей файл.`;
 
-/** Клієнт → тренер: свої записи й налаштування. */
-export function sendToTrainer(ctx) {
-  return once(async () => {
-    const state = await ctx.store.snapshot();
-    const data = selectForTrainer(state);
-    if (!data.clients.length) throw new Error('Немає вашої картки. Почніть з «Я клієнт».');
-    const text = JSON.stringify(buildPackage('client-to-trainer', data, state.meta));
-    await deliver(exchangeFileName(data.clients[0].name), text, {
-      title: 'Надіслати тренеру', hint: sendHint('тренеру'),
-    });
+/** Підтвердження складу конкретної картки перед передачею файла. */
+async function sendCard(ctx, clientId) {
+  const state = await ctx.store.snapshot();
+  const toClient = !!clientId;
+  if (state.meta.role !== (toClient ? 'trainer' : 'client')) throw new Error('Роль змінилася. Відкрийте картку повторно.');
+  const data = toClient ? selectForClient(state, clientId) : selectForTrainer(state);
+  const card = data.clients[0];
+  if (!card || card.deleted) throw new Error('Картки не знайдено.');
+  const pkg = buildPackage(toClient ? 'trainer-to-client' : 'client-to-trainer', data, state.meta);
+  const live = rows => rows.filter(r => !r.deleted);
+  const sets = live(pkg.sessions).reduce((n, r) => n + r.sets.length, 0);
+  const values = live(pkg.measurements).reduce((n, m) => n + Object.keys(m.values || {}).length, 0);
+  const recipient = toClient ? 'клієнту' : 'тренеру';
+  const extra = [pkg.equipment.length ? 'каталог тренажерів' : null, pkg.programs ? 'програма' : null,
+    pkg.goals ? 'цілі' : null, pkg.alternatives ? 'заміни' : null].filter(Boolean);
+  const preview = h('div', { class: 'outgoing-summary' },
+    h('strong', null, 'Картка «' + card.name + '»'),
+    h('p', null, 'Підходів · ' + sets + '\nНалаштувань · ' + live(pkg.settings).length
+      + '\nПоказників замірів · ' + values + (extra.length ? '\nТакож у файлі — ' + extra.join(', ') + '.' : '')),
+    h('small', null, 'До файла входить історія змін і позначки видалення. '
+      + (values ? 'Значення замірів будуть доступні одержувачу. ' : '') + 'Оригінал PDF не передається.'),
+    h('p', null, 'Перевірте одержувача в меню «Поділитися».'));
+  if (!await confirmDialog(preview, { ok: 'Надіслати ' + recipient })) return;
+  const result = await deliver(exchangeFileName(card.name), JSON.stringify(pkg), {
+    title: 'Картка · ' + card.name, hint: sendHint(recipient),
   });
+  if (result === 'shared' || result === 'downloaded') {
+    try {
+      await ctx.store.recordExport(card.id, pkg.createdAt);
+      document.getElementById('home-exchange')?.dispatchEvent(new Event('refresh'));
+    } catch { toast('Файл створено. Дату створення не вдалося зберегти.'); }
+  }
 }
 
-/** Тренер → клієнт: картка клієнта, його записи й налаштування, поточний каталог тренажерів. */
-export function sendToClient(ctx, clientId) {
-  return once(async () => {
-    const state = await ctx.store.snapshot();
-    const data = selectForClient(state, clientId);
-    if (!data.clients.length || data.clients[0].deleted) throw new Error('Клієнта не знайдено.');
-    const text = JSON.stringify(buildPackage('trainer-to-client', data, state.meta));
-    await deliver(exchangeFileName(data.clients[0].name), text, {
-      title: 'Надіслати клієнту', hint: sendHint('клієнту'),
-    });
-  });
-}
+export function sendToTrainer(ctx) { return once(() => sendCard(ctx)); }
 
-/** Резервна копія всіх даних телефона (з роллю). */
+export function sendToClient(ctx, clientId) { return once(() => sendCard(ctx, clientId)); }
+
 export function saveBackup(ctx) {
   return once(async () => {
     const state = await ctx.store.snapshot();
@@ -242,7 +253,7 @@ function reviewMeasurements(state, changes, plan) {
  * Відкрити файл обміну або копію.
  * opts.expect — які види приймає ця кнопка: ['client-to-trainer'] | ['trainer-to-client'] | ['backup'].
  */
-export async function openFile(ctx, { expect = null, title = 'Відкрити файл' } = {}) {
+export async function openFile(ctx, { expect = null, title = 'Відкрити файл', clientId = null } = {}) {
   if (busy) return;
   // Вибір файлу — поза блокуванням: старі браузери не кажуть, що вибір скасовано.
   let text;
@@ -275,8 +286,15 @@ export async function openFile(ctx, { expect = null, title = 'Відкрити �
     }
 
     const opts = {};
+    if (pkg.kind === 'client-to-trainer' && clientId && plan.targetClientId && clientId !== plan.targetClientId) {
+      const name = state.clients.find(c => c.id === plan.targetClientId)?.name || plan.clientName;
+      showMessage(title, 'Це файл картки «' + name + '». Відкрийте її для обміну. Дані не змінено.');
+      return;
+    }
     if (plan.needsClientChoice) {
-      const choice = await chooseClient(plan);
+      const choice = await chooseClient(clientId
+        ? { ...plan, candidates: plan.candidates.filter(c => c.id === clientId) }
+        : plan);
       if (!choice) return;
       opts.targetClientId = choice === 'new' ? pkg.client.id : choice;
     }
@@ -330,6 +348,36 @@ export function sendButton(ctx, clientId) {
 }
 
 /** Плашка «Давно не зберігали копію» — якщо понад 14 днів і є нові записи. */
+export function exchangePanel(ctx, client, onlineButton) {
+  const trainer = ctx.meta.role === 'trainer';
+  const status = h('div', { class: 'exchange-status' });
+  const title = trainer ? 'Відкрити файл від клієнта' : 'Відкрити файл від тренера';
+  const open = h('button', { type: 'button', class: 'btn', id: 'open-card-file',
+    onclick: () => openFile(ctx, { clientId: client.id, title, expect: [trainer ? 'client-to-trainer' : 'trainer-to-client'] }) }, title);
+  const panel = h('div', { class: 'home-exchange card', id: 'home-exchange', hidden: true },
+    h('strong', null, 'Обмін · ' + client.name),
+    h('div', { class: 'exchange-buttons' }, sendButton(ctx, client.id), open),
+    onlineButton, status);
+  const stamp = at => new Date(at).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' });
+  let sequence = 0;
+  panel.addEventListener('refresh', async () => {
+    if (panel.hidden) return;
+    const seq = ++sequence;
+    try {
+      const [meta, links, created] = await Promise.all([
+        ctx.store.getMeta(), ctx.store.links(), ctx.store.lastExport(client.id),
+      ]);
+      if (seq !== sequence) return;
+      const link = links.find(l => l.id === client.id);
+      status.replaceChildren(h('span', null, 'Збережено на цьому пристрої'),
+        h('span', null, created ? 'Файл створено · ' + stamp(created) + '. Отримання не підтверджено.' : 'Файл картки ще не створювали'),
+        h('span', null, link?.at ? 'Остання перевірка онлайн · ' + stamp(link.at) : 'Онлайн-обмін не підключено'),
+        h('span', null, meta.lastBackupAt ? 'Копія журналу від ' + stamp(meta.lastBackupAt) : 'Копії журналу ще немає'));
+    } catch { status.textContent = 'Не вдалося прочитати дати обміну.'; }
+  });
+  return panel;
+}
+
 export async function backupBanner(ctx, allSessions = null) {
   const meta = await ctx.store.getMeta();
   const sessions = allSessions ?? await ctx.store.all('sessions', { withDeleted: true });

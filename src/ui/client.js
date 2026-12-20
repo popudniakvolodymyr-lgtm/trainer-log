@@ -24,7 +24,7 @@ import { menuEquipment } from '../core/catalog.js';
 import {
   listSessions, reorderDay, listMeasurements, saveMeasurement, deleteMeasurement,
 } from './log-data.js';
-import { sendButton, backupBanner } from './exchange.js';
+import { exchangePanel, backupBanner } from './exchange.js';
 import { equipmentIcon, adjustmentRows } from '../schemes/index.js';
 import { todayView } from './today.js';
 import { calendarView } from './calendar.js';
@@ -370,8 +370,7 @@ export async function renderClient(container, ctx) {
 
   const banner = await backupBanner(ctx);
 
-  const exchange = h('div', { class: 'home-exchange', id: 'home-exchange', hidden: true },
-    sendButton(ctx, client.id), onlineButton(ctx, client));
+  const exchange = exchangePanel(ctx, client, onlineButton(ctx, client));
   mount(container, h('div', { class: 'screen client-screen gym-home' },
     clientHeading(ctx, client, sessions, equipment, exchange),
     exchange, banner,
