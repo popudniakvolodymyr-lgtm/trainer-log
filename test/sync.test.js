@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FORMAT, VERSION, buildPackage, parsePackage, mergeEntities, planImport, applyImport,
-  selectForClient, selectForTrainer, selectBackup, backupDue, summaryText, exchangeFileName,
+  selectForClient, selectForTrainer, selectBackup, backupDue, backupRange, summaryText, exchangeFileName,
 } from '../src/core/sync.js';
 import { seedEquipment } from '../src/core/catalog.js';
 
@@ -577,4 +577,21 @@ test('parsePackage перевіряє вміст підходів (sets) і ва
   assert.equal(parsePackage(JSON.stringify(cardio)).ok, true, 'кардіо-підхід приймається');
   const legs = withSets([{ reps: 10, weight: 60, leg: 'left', adj: { handle: 'rope' }, feel: 4 }]);
   assert.equal(parsePackage(JSON.stringify(legs)).ok, true, 'legs + adj + feel приймаються');
+});
+
+test('нагадування про копію враховує усі зміни журналу, крім стартового каталогу', () => {
+  const now = Date.UTC(2026, 11, 20), day = 86400000;
+  const meta = { lastBackupAt: now - day * 16 };
+  const edited = { updatedAt: now - day };
+  assert.equal(backupDue(meta, backupRange({ equipment: [{ updatedAt: 0 }] }), now), false);
+  for (const kind of ['measurements', 'clients', 'settings', 'sessions', 'equipment']) {
+    const range = backupRange({ [kind]: [{ ...edited, deleted: true }] });
+    assert.equal(backupDue(meta, range, now), true, kind);
+    assert.equal(backupDue({ lastBackupAt: now }, range, now), false, kind);
+    assert.equal(backupDue({}, range, now), false, kind);
+  }
+  for (const kind of ['goals', 'programs', 'gym', 'alternatives']) {
+    assert.equal(backupDue({ ...meta, [kind]: { c: edited } }, [], now), true, kind);
+    assert.equal(backupDue({ [kind]: { c: { updatedAt: now - day * 20 } } }, [], now), true, kind);
+  }
 });

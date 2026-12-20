@@ -97,6 +97,47 @@ async function exerciseStore(reports, code) {
   await db.setMeta({ role: 'trainer' });
   await db.put('clients', { id: 'c', name: 'Тест' });
   const ref = { clientId: 'c', equipmentId: 'eq-03', exerciseId: 'eq-03-a' };
+  // Похідний підсумок має переживати перезапуск, але не входити в обмін.
+  {
+    const conf = { name: 'test-overview', persist: false };
+    let index = await openStore(conf);
+    const empty = await index.overview();
+    check(!empty.clients.size && !empty.range.last, 'стартовий каталог не вмикає нагадування');
+    await index.put('clients', { id: 'c', name: 'Тест', updatedAt: 1 }, { keepUpdatedAt: true });
+    const original = await index.snapshot();
+    const date = '2025-10-13';
+    const session = await addSet(index, { ...ref, date, set: { reps: 6, weight: 40 } });
+    const checkDay = async () => {
+      const summary = await index.overview();
+      check(summary.range.first === 1 && summary.range.last >= session.updatedAt, 'межі незбережених змін');
+      const item = summary.clients.get('c');
+      check(item?.dates.has(date) && item.latest.exerciseId === ref.exerciseId, 'день і остання вправа');
+    };
+    await checkDay();
+    index.close();
+    index = await openStore(conf);
+    await checkDay();
+    check(!JSON.stringify(await index.snapshot()).includes('journal-overview'), 'підсумок залишається на телефоні');
+    await index.undoSet(session);
+    check(!(await index.overview()).clients.size, 'скасування єдиного підходу');
+    const saved = await index.snapshot();
+    await index.importChanges({ sessions: [session] }, saved);
+    await checkDay();
+    await index.undoImport(await index.lastImport());
+    check(!(await index.overview()).clients.size, 'скасування імпорту скидає підсумок');
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...session, id: 'row' + i, clientId: 'c-' + i }));
+    await index.putMany('sessions', [session, ...many]);
+    check((await index.overview()).clients.size === 11, 'групове оновлення');
+    await index.applyChanges({ sessions: [{ ...session, deleted: true }], measurements: [{ id: 'm', updatedAt: session.updatedAt + 120000 }] });
+    const removed = await index.overview();
+    check(!removed.clients.has('c') && removed.clients.size === 10, 'видалення не залишає дня у списку');
+    check(removed.range.last === session.updatedAt + 120000, 'зміна замірів оновлює нагадування');
+    await index.replaceAll(original);
+    check(!(await index.overview()).clients.size && (await index.overview()).range.last === 1, 'заміна журналу');
+    await index.clearAll();
+    check(!(await index.overview()).range.last, 'очищення журналу скидає діапазон');
+    index.close();
+  }
   const seat = { ...ref, adjustmentId: 'seat', by: 'trainer' };
   await saveSetting(db, { ...seat, value: 2 });
   await saveSetting(db, { ...seat, value: 4 });

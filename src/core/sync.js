@@ -509,16 +509,35 @@ const ofList = (x) => (Array.isArray(x) ? x : []);
 
 // --- нагадування й тексти ----------------------------------------------------------
 
+export function changeRange(rows, range = {}) {
+  let first = range.first || 0, last = range.last || 0;
+  for (const row of rows) {
+    const at = row?.updatedAt;
+    if (!Number.isFinite(at) || at <= 0) continue; // початковий каталог має час 0
+    if (!first || at < first) first = at;
+    if (at > last) last = at;
+  }
+  return { first, last };
+}
+
+export function backupRange(state) {
+  let range = {};
+  for (const kind of ENTITY_KINDS) range = changeRange(state[kind] || [], range);
+  return range;
+}
+
 /**
  * Чи показувати «Давно не зберігали копію»: понад 14 днів від останньої копії
  * (або, якщо копії не було, від найдавнішого незбереженого запису) і є записи, новіші за копію.
  */
-export function backupDue(meta, sessions, now = Date.now()) {
-  const last = (meta && meta.lastBackupAt) || 0;
-  const fresh = (sessions || []).filter((s) => (s.updatedAt || 0) > last);
-  if (!fresh.length) return false;
-  const since = last || Math.min(...fresh.map((s) => s.updatedAt || 0));
-  return now - since > BACKUP_DUE_DAYS * DAY;
+export function backupDue(meta, changes, now = Date.now()) {
+  const lastCopy = meta?.lastBackupAt || 0;
+  let range = Array.isArray(changes) ? changeRange(changes) : changes || {};
+  if (meta?.trainerChangedAt) range = changeRange([{ updatedAt: meta.trainerChangedAt }], range);
+  for (const key of ['programs', 'goals', 'gym', 'alternatives']) {
+    range = changeRange(Object.values(meta?.[key] || {}), range);
+  }
+  return range.last > lastCopy && now - (lastCopy || range.first) > BACKUP_DUE_DAYS * DAY;
 }
 
 function plural(n, one, few, many) {

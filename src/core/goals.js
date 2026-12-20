@@ -4,12 +4,16 @@ const age = (now, date) => (Date.parse(now) - Date.parse(date)) / 86400000;
 const active = (s, now) => !s.deleted && s.date <= now && s.sets?.length;
 
 export function activity(sessions, now, receipt) {
+  return activityOnDates(sessions.filter(s => active(s, now)).map(s => s.date), now, receipt);
+}
+
+export function activityOnDates(dates, now, receipt) {
   const days = new Set();
   let last = null;
-  for (const s of sessions) {
-    if (!active(s, now)) continue;
-    if (!last || s.date > last) last = s.date;
-    if (s.date.slice(0, 7) === now.slice(0, 7)) days.add(s.date);
+  for (const date of dates) {
+    if (date > now) continue;
+    if (!last || date > last) last = date;
+    if (date.slice(0, 7) === now.slice(0, 7)) days.add(date);
   }
   const gap = last ? age(now, last) : null;
   const source = receipt ? today(new Date(receipt.createdAt)) : null;

@@ -378,14 +378,15 @@ export function exchangePanel(ctx, client, onlineButton) {
   return panel;
 }
 
-export async function backupBanner(ctx, allSessions = null) {
-  const meta = await ctx.store.getMeta();
-  const sessions = allSessions ?? await ctx.store.all('sessions', { withDeleted: true });
-  if (!backupDue(meta, sessions)) return null;
+export async function backupBanner(ctx, range = null) {
+  const meta = ctx.meta || await ctx.store.getMeta();
+  const changes = range ?? (await ctx.store.overview()).range;
+  if (!backupDue(meta, changes)) return null;
   return h('div', {
     class: 'card backup-banner', role: 'status',
     style: { background: 'var(--warn-bg)', color: 'var(--warn-text)', display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   },
-  h('span', null, 'Давно не зберігали копію'),
+  h('span', null, 'У журналі є зміни. ' + (meta.lastBackupAt
+    ? 'Копія від ' + formatDate(today(new Date(meta.lastBackupAt))) : 'Копії ще немає.')),
   h('button', { class: 'btn', type: 'button', onclick: () => saveBackup(ctx) }, 'Зберегти копію'));
 }

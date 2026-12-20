@@ -3,10 +3,10 @@ import { homeHeader, homeSearch } from './home.js';
 // renderClients(container, ctx), ctx = { store, meta, params, navigate(hash), rerender() }.
 
 import { h, mount, sheet, toast, confirmDialog } from './dom.js';
-import { profileOf, workoutChange, recentExercises } from '../core/gym.js';
+import { profileOf, workoutChange } from '../core/gym.js';
 import { programFor, weekday } from '../core/program.js';
 import { restLabel, clearClientTimers } from './clock.js';
-import { activity } from '../core/goals.js';
+import { activityOnDates } from '../core/goals.js';
 import { uuid, today, formatDate } from '../core/model.js';
 import { deleteClient } from './log-data.js';
 import { backupBanner } from './exchange.js';
@@ -80,8 +80,8 @@ export async function renderClients(container, ctx) {
     },
   });
 
-  const sessions = await store.all('sessions', { withDeleted: true });
-  const banner = await backupBanner(ctx, sessions);
+  const overview = await store.overview();
+  const banner = await backupBanner(ctx, overview.range);
 
   const header = homeHeader('Клієнти', 'Клієнтів · ' + clients.filter(c => !archived(c)).length + (active.length ? '   ·   У залі ' + active.length : ''));
   if (!clients.length) {
@@ -158,8 +158,7 @@ export async function renderClients(container, ctx) {
       },
     }, 'Видалити')), { title: client.name });
 
-  const byClient = new Map(clients.map(c => [c.id, []]));
-  for (const session of sessions) byClient.get(session.clientId)?.push(session);
+  const forClient = id => overview.clients.get(id) || { dates: new Set() };
   const now = today();
   const dateIndex = weekday(now);
   const exerciseNames = new Map();
@@ -169,7 +168,8 @@ export async function renderClients(container, ctx) {
   const here = active.length ? h('section', { class: 'active-clients' },
     h('h2', null, 'Зараз у залі'),
     h('div', { class: 'active-list' }, active.map(client => {
-      const session = recentExercises(byClient.get(client.id), now).find(s => s.date === now && exerciseNames.has(s.exerciseId));
+      const latest = forClient(client.id).latest;
+      const session = latest?.date === now && exerciseNames.has(latest.exerciseId) ? latest : null;
       const path = '#/client/' + encodeURIComponent(client.id);
       const label = restLabel(client.id);
       return h('a', { class: 'active-client', onclick: () => remember(), dataset: { clientId: client.id },
@@ -181,7 +181,7 @@ export async function renderClients(container, ctx) {
 
   function card(client) {
     const receipt = ctx.meta.receipts?.[client.id];
-    const { last, count, status, gap, source } = activity(byClient.get(client.id), now, receipt);
+    const { last, count, status, gap, source } = activityOnDates(forClient(client.id).dates, now, receipt);
     const imported = receipt ? today(new Date(receipt.updatedAt)) : null;
     const recent = gap === 0 ? 'Сьогодні' : gap === 1 ? 'Вчора' : formatDate(last);
     const hint = status === 'break' ? 'Перерва · ' + gap + ' дн.'
@@ -199,7 +199,7 @@ export async function renderClients(container, ctx) {
   const rows = clients.map((client) => ({
     client,
     planned: !!programFor(ctx.meta, client.id)[dateIndex].length,
-    worked: byClient.get(client.id).some(s => !s.deleted && s.date === now && s.sets?.length),
+    worked: forClient(client.id).dates.has(now),
     el: h('li', { class: 'client-row', dataset: { clientId: client.id } },
       card(client),
       h('button', {
