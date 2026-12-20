@@ -416,3 +416,19 @@ test('форма на минулу дату не бере майбутнє на�
   assert.deepEqual(await on('2020-10-03'), { grip: 'wide' });
   assert.deepEqual(await settingValues(db, 'c1', 'eq-bb-bench-a'), { grip: 'wide' });
 });
+
+test('редагування та видалення через застарілу форму не замінюють новіший підхід', async () => {
+  const db = memoryStore();
+  db.get = async (_, id) => db.rows.get(id);
+  const date = '2026-11-14';
+  const displayed = await addSet(db, { ...base, date, set: { reps: 8, weight: 45 } });
+  await addSet(db, { ...base, date, set: { reps: 7, weight: 45 } });
+  const revised = await updateSet(db, displayed, 0, { reps: 10, weight: 50 });
+  assert.deepEqual(revised.sets, [{ reps: 10, weight: 50 }, { reps: 7, weight: 45 }]);
+  await assert.rejects(updateSet(db, displayed, 0, { reps: 9, weight: 47.5 }), /Підхід уже змінено/);
+  await assert.rejects(deleteSet(db, displayed, 0), /Підхід уже змінено/);
+  const tie = { ...revised, sets: [{ reps: 1, weight: 20 }, revised.sets[1]] };
+  await assert.rejects(deleteSet(db, tie, 0), /Підхід уже змінено/);
+  await assert.rejects(deleteSet(db, { ...revised, clientId: 'інша' }, 0), /Підхід уже змінено/);
+  assert.deepEqual(db.rows.get(displayed.id).sets, revised.sets);
+});

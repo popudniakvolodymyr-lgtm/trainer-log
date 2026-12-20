@@ -417,10 +417,13 @@ export async function openStore({
       return point?.at ?? null;
     },
 
-    async undoImport(at) {
+    async undoImport(at, expected = null) {
       await atomic(async (tx, meta) => {
         const point = await req(meta.get(UNDO));
         if (!point || point.at !== at) throw new Error('Знімок змінився. Відкрийте налаштування знову.');
+        if (expected && JSON.stringify(await readState(tx)) !== JSON.stringify(expected)) {
+          throw new Error('Дані змінилися. Перегляньте журнал перед відновленням.');
+        }
         for (const k of KINDS) {
           const os = tx.objectStore(k);
           os.clear();
@@ -482,7 +485,7 @@ export async function openStore({
      * лишає deviceId телефона і заново засіває стартовий каталог. Викликати лише після
      * підтвердження користувача (settings.changeRole).
      */
-    async clearAll(expected = null) {
+    async clearAll(expected = null, connections = null) {
       await atomic(async (tx, meta) => {
         const cur = await req(meta.get(META_KEY)) || DEFAULT_META();
         if (expected) {
@@ -491,6 +494,14 @@ export async function openStore({
           before.meta.lastBackupAt = expected.meta.lastBackupAt;
           if (JSON.stringify(before) !== JSON.stringify(expected)) {
             throw new Error('Дані змінилися. Перегляньте їх перед зміною ролі.');
+          }
+        }
+        if (connections) {
+          const links = await req(meta.get('links')) || [];
+          const reminder = await req(meta.get('catReminder'));
+          if (JSON.stringify(links) !== JSON.stringify(connections.links)
+            || JSON.stringify(reminder) !== JSON.stringify(connections.reminder)) {
+            throw new Error('Дані змінилися. Перевірте онлайн-обмін і нагадування перед зміною ролі.');
           }
         }
         meta.clear();

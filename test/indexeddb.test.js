@@ -123,7 +123,14 @@ async function exerciseStore(reports, code) {
     const saved = await index.snapshot();
     await index.importChanges({ sessions: [session] }, saved);
     await checkDay();
-    await index.undoImport(await index.lastImport());
+    const point = await index.lastImport();
+    const seen = await index.snapshot();
+    await index.setMeta({ trainerName: 'Нове ім’я' });
+    let blocked = false;
+    try { await index.undoImport(point, seen); } catch (err) { blocked = err.message.includes('Дані змінилися'); }
+    check(blocked && (await index.getMeta()).trainerName === 'Нове ім’я' && await index.lastImport() === point,
+      'відкат не стирає правки після відкриття діалогу');
+    await index.undoImport(point, await index.snapshot());
     check(!(await index.overview()).clients.size, 'скасування імпорту скидає підсумок');
     const many = Array.from({ length: 10 }, (_, i) => ({ ...session, id: 'row' + i, clientId: 'c-' + i }));
     await index.putMany('sessions', [session, ...many]);
@@ -134,6 +141,12 @@ async function exerciseStore(reports, code) {
     check(removed.range.last === session.updatedAt + 120000, 'зміна замірів оновлює нагадування');
     await index.replaceAll(original);
     check(!(await index.overview()).clients.size && (await index.overview()).range.last === 1, 'заміна журналу');
+    const snapshot = await index.snapshot();
+    const connections = { links: await index.links(), reminder: await index.reminder() };
+    await index.setReminder({ enabled: true });
+    blocked = false;
+    try { await index.clearAll(snapshot, connections); } catch (err) { blocked = err.message.includes('Дані змінилися'); }
+    check(blocked && (await index.reminder()).enabled && await index.get('clients', 'c'), 'не знищує нове нагадування');
     await index.clearAll();
     check(!(await index.overview()).range.last, 'очищення журналу скидає діапазон');
     index.close();

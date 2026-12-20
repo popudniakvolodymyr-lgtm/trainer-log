@@ -115,7 +115,7 @@ export async function changeRole(ctx, { ask = askRoleChange } = {}) {
   info.links = links.length;
   info.reminder = !!reminder?.enabled;
   if (!await ask(info, ctx)) return false;
-  await ctx.store.clearAll(state);
+  await ctx.store.clearAll(state, { links, reminder });
   clearClientTimers();
   if (reminder?.push) await stopPush(ctx.store, { reminder, link: links.find(l => l.id === reminder.id) });
   ctx.navigate('#/start');
@@ -187,13 +187,14 @@ export async function renderSettings(container, ctx) {
   const banner = await backupBanner(ctx);
   const point = await store.lastImport();
   const undo = point && action('undo-import', 'Скасувати останній імпорт', async () => {
-    const ok = await confirmDialog(
-      'Повернути всі дані телефона до стану перед імпортом ' + new Date(point).toLocaleString('uk-UA')
-      + '? Усі пізніші зміни на цьому телефоні також зникнуть. Спершу можна зберегти копію.',
-      { ok: 'Повернути', danger: true });
-    if (!ok) return;
     try {
-      await store.undoImport(point);
+      const state = await store.snapshot();
+      const ok = await confirmDialog(
+        'Повернути всі дані телефона до стану перед імпортом ' + new Date(point).toLocaleString('uk-UA')
+        + '? Усі пізніші зміни на цьому телефоні також зникнуть. Спершу можна зберегти копію.',
+        { ok: 'Повернути', danger: true });
+      if (!ok) return;
+      await store.undoImport(point, state);
       toast('Відновлено стан до імпорту');
       ctx.navigate('#/start');
     } catch (err) { toast(err.message || 'Не вдалося скасувати імпорт'); }

@@ -220,9 +220,13 @@ export function programButton(ctx, client, sessions, equipment) {
       h('h2', null, day === current ? 'Сьогодні' : ['Понеділок','Вівторок','Середа','Четвер','П’ятниця','Субота','Неділя'][day]),
       rows().length ? schedule(rows(), client.id, sessions, options, day === current ? date : null, trainer ? controls : null, go)
         : h('p', { class: 'muted' }, 'На цей день вправ немає. Можна тренуватись у вільному режимі.'));
-      if (trainer) root.append(btn('+ Додати вправу', () => edit(rows().length), 'btn btn-primary'),
-        options.length - rows().length > 1 ? btn('Додати кілька вправ', addSeveral, 'btn plan-multi') : null,
-        h('small', { class: 'muted' }, 'День повторюється щотижня. Надішліть клієнту файл після змін.'));
+      if (trainer) {
+        const available = options.filter(o => !rows().some(r => r.exerciseId === o.exerciseId)).length;
+        if (available) root.append(btn('+ Додати вправу', () => edit(rows().length), 'btn btn-primary'));
+        if (available > 1) root.append(btn('Додати кілька вправ', addSeveral, 'btn plan-multi'));
+        if (!available) root.append(h('p', { class: 'muted' }, 'Немає інших доступних вправ для цього дня.'));
+        root.append(h('small', { class: 'muted' }, 'День повторюється щотижня. Надішліть клієнту файл після змін.'));
+      }
       root.append(h('small', { class: 'muted' }, 'Зараховуємо всі записані робочі підходи. Діапазон повторів — орієнтир.'));
     }
     draw();

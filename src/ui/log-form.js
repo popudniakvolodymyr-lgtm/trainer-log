@@ -426,7 +426,7 @@ export function openSetForm({
       }
     } catch (err) {
       console.error(err);
-      toast('Не вдалося зберегти. Спробуйте ще раз.');
+      toast(/^(Підхід|Запис) уже/.test(err.message) ? err.message : 'Не вдалося зберегти. Спробуйте ще раз.');
     } finally {
       busy = false;
     }
@@ -463,7 +463,7 @@ export function openSetForm({
           handle.close();
         } catch (err) {
           console.error(err);
-          toast('Не вдалося видалити. Спробуйте ще раз.');
+          toast(/^(Підхід|Запис) уже/.test(err.message) ? err.message : 'Не вдалося видалити. Спробуйте ще раз.');
         } finally {
           busy = false;
         }

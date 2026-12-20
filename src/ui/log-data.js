@@ -120,9 +120,14 @@ async function saveSet(store, session, index, set) {
   for (const part of session.parts || [session]) {
     if (index < part.sets.length) {
       const fresh = store.get ? await store.get('sessions', part.id) : part;
-      const id = tracked(part).setMeta[index]?.id;
-      const pos = fresh ? tracked(fresh).setMeta.findIndex(m => m.id === id) : -1;
-      if (pos < 0) break;
+      const shown = tracked(part).setMeta[index];
+      const current = fresh && tracked(fresh);
+      const pos = current ? current.setMeta.findIndex(m => m.id === shown?.id) : -1;
+      // Дозволяємо інший підхід, доданий паралельно, але не затерти
+      // виправлене значення чи видалити з чужої картки після перенесення.
+      if (pos < 0 || current.setMeta[pos].updatedAt !== shown.updatedAt ||
+          ['clientId', 'equipmentId', 'exerciseId', 'date'].some(k => fresh[k] !== part[k]) ||
+          JSON.stringify(fresh.sets[pos]) !== JSON.stringify(part.sets[index])) break;
       return store.put('sessions', changeSet(fresh, pos, set), { keepUpdatedAt: true, undoBefore: fresh });
     }
     index -= part.sets.length;
