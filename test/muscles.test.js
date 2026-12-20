@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seedEquipment } from '../src/core/catalog.js';
-import { firstDay, groupsFor, level, muscleLoad, MUSCLES } from '../src/core/muscles.js';
+import { weeklyAverage, firstDay, groupsFor, level, muscleLoad, MUSCLES } from '../src/core/muscles.js';
 
 const session = (name, n, date = '2026-12-15') => ({
   clientId: 'c', equipmentId: 'eq-' + name, exerciseId: 'eq-' + name + '-a', date,
@@ -55,4 +55,29 @@ test('дві сторони та кілька цільових груп не м�
   assert.equal(groups.quads.count, 2);
   assert.equal(groups.biceps.count, 1);
   assert.equal(groups.triceps.count, 0);
+});
+
+test('власна вправа для кількох груп, охоплені дати і середнє за календарні дні', async () => {
+  const { assignMuscles } = await import('../src/schemes/equipment-edit.js');
+  const { analyse } = await import('../src/core/stats.js');
+  const { buildPackage, parsePackage } = await import('../src/core/sync.js');
+  const eq = { id: 'eq-my', name: 'Мій', exercises: [{ id: 'eq-my-a', name: 'Вправа' }], weightMode: 'single', updatedAt: 3 };
+  const assigned = assignMuscles(eq, 'eq-my-a', ['chest', 'shoulders']);
+  const records = [session('my', 9, '2026-12-02'), session('my', 3, '2026-11-25')];
+  const load = muscleLoad(records, 'c', '2026-12-15', 30, [assigned]);
+  assert.equal(load.first, '2026-11-25');
+  assert.equal(load.last, '2026-12-02');
+  assert.equal(load.total, 12);
+  assert.equal(load.other.count, 0);
+  assert.equal(load.groups.chest.count, 12);
+  assert.equal(load.groups.shoulders.count, 12);
+  assert.equal(analyse(records, [assigned], '2026-12-15').days.get('2026-12-02').groups.chest, 9);
+  assert.equal(weeklyAverage(load.total, 30), 2.8);
+  assert.equal(weeklyAverage(207, 90), 16.1);
+  assert.deepEqual(groupsFor('eq-my-a', eq), []);
+  assert.throws(() => assignMuscles(eq, 'eq-my-a', ['chest', 'chest']));
+  const backup = buildPackage('backup', { equipment: [assigned] }, { role: 'trainer' });
+  assert.ok(parsePackage(JSON.stringify(backup)).ok);
+  backup.equipment[0].exercises[0].muscles = ['unknown'];
+  assert.equal(parsePackage(JSON.stringify(backup)).ok, false);
 });

@@ -7,8 +7,7 @@ import { benchButton } from './bench.js';
 
 import { h, mount, toast, sheet, confirmDialog } from './dom.js';
 import { formatDate, formatSetLine, weightStep, today, exerciseWeightMode, choiceAdjustments } from '../core/model.js';
-import { chartSeries } from '../core/chartdata.js';
-import { renderChart } from './chart.js';
+import { exerciseChart } from './chart.js';
 import { settingEvents } from '../core/revisions.js';
 import { renderScheme, valueLabel } from '../schemes/index.js';
 import { openSetForm } from './log-form.js';
@@ -296,7 +295,7 @@ export async function renderExercise(container, ctx) {
     ? { onPick: historyOfSettings }
     : { store, clientId: client.id, role });
   const chartBox = h('div', { class: 'chart-box' });
-  renderChart(chartBox, chartSeries(weightMode, sessions));
+  exerciseChart(chartBox, { weightMode, sessions, choices, end: todayStr, line });
 
   const showSub = equipment.siteName && equipment.siteName !== equipment.name ? equipment.siteName : null;
   const singleName = exercises.length === 1 && exercise.name !== equipment.name ? exercise.name : null;

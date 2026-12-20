@@ -100,6 +100,13 @@ async function exerciseStore(reports, code) {
   const seat = { ...ref, adjustmentId: 'seat', by: 'trainer' };
   await saveSetting(db, { ...seat, value: 2 });
   await saveSetting(db, { ...seat, value: 4 });
+  const { setPositionCount } = await import('/src/schemes/equipment-edit.js');
+  const machine = await db.get('equipment', ref.equipmentId);
+  let unsafeShortening = false;
+  try { await db.put('equipment', setPositionCount(machine, 'seat', 3), { expected: machine }); }
+  catch (err) { unsafeShortening = err.message.includes('позицію 4'); }
+  check(unsafeShortening && (await db.get('equipment', machine.id)).updatedAt === machine.updatedAt,
+    'не приховує позицію клієнта через скорочення шкали');
   await clearSetting(db, 'c', ref.exerciseId, 'seat');
   const events = (await db.byClient('settings', 'c', { withDeleted: true }))[0].history;
   check(JSON.stringify(events.map(e => e.value)) === '[2,4,null]', 'історія');

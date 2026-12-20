@@ -2,6 +2,7 @@
 // новий об'єкт, оригінал не змінюють. Помилки — Error з текстом українською.
 
 import { uuid, GROUPS, WEIGHT_MODES } from '../core/model.js';
+import { validGroups } from '../core/muscles.js';
 import { HANDLES, HANDLE_ADJUSTMENT } from '../core/catalog.js';
 
 const clean = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
@@ -65,6 +66,15 @@ export function addEquipment({ name, group, weightMode, exerciseName }) {
 export function addExercise(eq, name) {
   const out = copy(eq);
   out.exercises.push({ id: uuid(), name: need(name, 'назву вправи') });
+  return out;
+}
+
+export function assignMuscles(eq, exerciseId, muscles) {
+  const out = copy(eq);
+  const item = out.exercises.find(x => x.id === exerciseId && !x.deleted);
+  if (!item) throw new Error('Вправу не знайдено');
+  if (!validGroups(muscles)) throw new Error('Перевірте групи м’язів');
+  item.muscles = [...muscles];
   return out;
 }
 

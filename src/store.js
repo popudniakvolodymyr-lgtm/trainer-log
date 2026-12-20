@@ -196,6 +196,33 @@ export async function openStore({
       const rec = { ...obj };
       if (!rec.id) rec.id = uuid();
       if (!keepUpdatedAt || typeof rec.updatedAt !== 'number') rec.updatedAt = Date.now();
+      if (kind === 'equipment' && expected !== undefined) {
+        await atomic(async tx => {
+          const os = tx.objectStore('equipment');
+          const current = await req(os.get(rec.id));
+          if (JSON.stringify(current || null) !== JSON.stringify(expected)) {
+            throw new RangeError('Тренажер уже змінився. Відкрийте його повторно.');
+          }
+          // Звіряємо й записуємо в одній транзакції. Паралельний вибір клієнта
+          // не повинен стати невидимим через коротшу шкалу.
+          const smaller = (rec.adjustments || []).filter(a => !a.deleted && a.kind === 'positions'
+            && current?.adjustments?.some(prev => prev.id === a.id && prev.count > a.count));
+          if (smaller.length) {
+            const settings = await req(tx.objectStore('settings').getAll());
+            for (const a of smaller) {
+              const used = settings.filter(v => !v.deleted && v.equipmentId === rec.id
+                && v.adjustmentId === a.id && Number(v.value) > a.count);
+              if (used.length) {
+                const top = Math.max(...used.map(v => Number(v.value)));
+                throw new RangeError('Збережено позицію ' + top + '. Спершу звірте налаштування клієнтів. Кількість не змінено.');
+              }
+            }
+          }
+          rec.updatedAt = Math.max(rec.updatedAt, (current?.updatedAt || 0) + 1);
+          os.put(rec);
+        });
+        return rec;
+      }
       if (kind === 'measurements' && !keepUpdatedAt) {
         const tx = db.transaction(kind, 'readwrite');
         const os = tx.objectStore(kind);

@@ -22,13 +22,35 @@ export function dateToT(date) {
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** Підходи в порядку часу: [{t, n, set}], сесії від старих до нових. */
+// Період включає граничну дату. Не перенумеровуємо видимі підходи.
+export function filterChartSessions(sessions, { end, days = 0, warmups = true, leg = '', adj = {} } = {}) {
+  const last = dateToT(end);
+  const first = days && last != null ? last - (days - 1) * 86400000 : null;
+  const filtered = [];
+  const options = Object.entries(adj).filter(([, v]) => v);
+  for (const row of sessions) {
+    const time = dateToT(row.date);
+    if (row.deleted || time == null || (first != null && (time < first || time > last))) continue;
+    const sets = [], setNumbers = [];
+    (row.sets || []).forEach((set, i) => {
+      if (!warmups && set.warmup) return;
+      if (leg && (isLegacyHandsSet(set) || (set.leg || 'both') !== leg)) return;
+      if (!options.every(([id, value]) => set.adj?.[id] === value)) return;
+      sets.push(set);
+      setNumbers.push(i + 1);
+    });
+    if (sets.length) filtered.push({ ...row, sets, setNumbers });
+  }
+  return filtered;
+}
+
 function flatten(sessions) {
   const list = (sessions || [])
     .filter((s) => s && !s.deleted && dateToT(s.date) !== null && Array.isArray(s.sets))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.updatedAt || 0) - (b.updatedAt || 0)));
   const out = [];
   for (const s of list) {
-    s.sets.forEach((set, i) => out.push({ t: dateToT(s.date), n: i + 1, set }));
+    s.sets.forEach((set, i) => out.push({ t: dateToT(s.date), n: s.setNumbers?.[i] ?? i + 1, set }));
   }
   return out;
 }

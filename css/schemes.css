@@ -146,6 +146,9 @@
   font-size: 0.76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
   background: var(--primary-soft); color: var(--primary); white-space: nowrap;
 }
+.verify-scales { font-weight: 650; }
+.verify-list { padding: 4px 6px; margin-top: 6px; background: var(--warn-bg); color: var(--warn-text); border-radius: 7px; font-size: .81rem; }
+.exercise-muscles summary { font-size: .92rem; color: var(--primary); min-height: 44px; padding-block: 10px; cursor: pointer; }
 .eq-tag-hidden { background: var(--warn-bg); color: var(--warn-text); }
 
 .eq-editor { display: flex; flex-direction: column; gap: 16px; }

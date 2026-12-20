@@ -55,7 +55,7 @@ export function analyse(sessions, equipment, end) {
       day.sets++;
       day.reps += set.reps;
       if (set.feel) { day.feelings[set.feel - 1]++; day.scores.push(set.feel); }
-      for (const group of groupsFor(s.exerciseId)) day.groups[group] = (day.groups[group] || 0) + 1;
+      for (const group of groupsFor(s.exerciseId, eq)) day.groups[group] = (day.groups[group] || 0) + 1;
       if (!eq) continue;
       const kg = loadOf(eq, s.exerciseId, set);
       day.volume += (kg || 0) * set.reps;

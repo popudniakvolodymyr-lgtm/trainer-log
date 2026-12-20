@@ -6,6 +6,7 @@ import { validProgram } from './program.js';
 import { validGoals } from './goals.js';
 import { validGym } from './gym.js';
 import { mergeSession, mergeSetting, tracked } from './revisions.js';
+import { validGroups } from './muscles.js';
 import { settingId, today } from './model.js';
 import { measurementId, isMeasurement, mergeMeasurement, changeMeasurement } from './measure.js';
 
@@ -122,7 +123,8 @@ const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const COUNT_MIN = 1;
 const COUNT_MAX = 50;
 
-const checkExercise = (x) => isObj(x) && isId(x.id) && typeof x.name === 'string';
+const checkExercise = (x) => isObj(x) && isId(x.id) && typeof x.name === 'string'
+  && (x.muscles === undefined || validGroups(x.muscles));
 const checkOption = (o) => isObj(o) && isId(o.id) && typeof o.label === 'string';
 const checkAdjustment = (x) => isObj(x) && isId(x.id)
   && (x.count === undefined || x.count === null

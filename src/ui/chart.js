@@ -2,6 +2,7 @@
 // Масштабується через viewBox (під час render контейнер ще не в DOM).
 
 import { h, mount } from './dom.js';
+import { chartSeries, filterChartSessions } from '../core/chartdata.js';
 import { formatDate, formatNumber } from '../core/model.js';
 
 const W = 360;
@@ -72,7 +73,7 @@ function pointTitle(s, p) {
   return `${fullDate(p.t)} · ${s.label.split(',')[0]}: ${value}${p.label ? ` ${p.label}` : ''}`;
 }
 
-export function renderChart(container, result) {
+export function renderChart(container, result, onDay = null) {
   const series = (result && result.series ? result.series : []).filter((s) => s.points.length);
   if (!series.length) {
     return mount(container, h('div', { class: 'chart chart-empty' }, h('p', null, EMPTY_TEXT)));
@@ -92,7 +93,10 @@ export function renderChart(container, result) {
   // Одна дата — точки по центру; інакше невеликі поля, щоб точки не липли до осей.
   const margin = 18;
   const xBase = (t) => pad.left + (hasSpan ? margin + ((t - tMin) / (tMax - tMin)) * (plotW - 2 * margin) : plotW / 2);
-  const x = (p) => Math.min(W - pad.right - 6, xBase(p.t) + Math.min(p.n - 1, 4) * 4); // підходи одного дня — трохи правіше
+  const days = [...new Set(allT)].sort((a, b) => a - b);
+  const offsets = new Map(days.map((t, i) => [t, i === days.length - 1 ? 4
+    : Math.min(4, (xBase(days[i + 1]) - xBase(t)) / 9)]));
+  const x = (p) => Math.min(W - pad.right - 6, xBase(p.t) + Math.min(p.n - 1, 4) * offsets.get(p.t)); // підходи одного дня — трохи правіше
 
   const axes = units.map((unit) => {
     const vals = series.filter((s) => s.unit === unit).flatMap((s) => s.points.map((p) => p.y));
@@ -127,7 +131,6 @@ export function renderChart(container, result) {
   });
 
   // Підписи дат: до 4 різних днів, без накладання близьких підписів.
-  const days = [...new Set(allT)].sort((a, b) => a - b);
   pickDateTicks(days, xBase).forEach((t) => {
     const xx = xBase(t);
     kids.push(h('line', { class: 'chart-axis', x1: xx, x2: xx, y1: H - pad.bottom, y2: H - pad.bottom + 4 }));
@@ -149,7 +152,7 @@ export function renderChart(container, result) {
     s.points.forEach((p) => {
       const cx = x(p);
       const cy = y(axis, p.y);
-      kids.push(h('circle', { class: 'chart-dot', cx: cx.toFixed(1), cy: cy.toFixed(1), r: 4.5, fill: s.color },
+      kids.push(h('circle', { class: 'chart-dot', dataset: { day: String(p.t) }, cx: cx.toFixed(1), cy: cy.toFixed(1), r: 4.5, fill: s.color },
         h('title', null, pointTitle(s, p))));
       if (labelled && p.label) {
         const ly = cy - 8;
@@ -168,6 +171,18 @@ export function renderChart(container, result) {
     'aria-label': `Графік: ${series.map((s) => s.label).join(', ')}`,
   }, kids);
 
+  if (onDay) {
+    svg.classList.add('chart-interactive');
+    svg.addEventListener('click', e => {
+      // Розміри доступні лише після вставки. Переносимо натиск у координати viewBox.
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const xClick = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse()).x;
+      const day = e.target.dataset.day ? Number(e.target.dataset.day) : days.reduce((best, time) =>
+        Math.abs(xClick - xBase(time)) < Math.abs(xClick - xBase(best)) ? time : best);
+      onDay(new Date(day).toISOString().slice(0, 10));
+    });
+  }
   const legend = series.length > 1
     ? h('ul', { class: 'chart-legend' }, series.map((s) => h('li', null,
       h('span', { class: 'chart-swatch', style: { background: s.color } }), s.label)))
@@ -176,4 +191,65 @@ export function renderChart(container, result) {
   const single = allT.length === 1 && series.every((s) => s.points.length === 1);
   return mount(container, h('div', { class: 'chart' }, svg, legend,
     single ? h('p', { class: 'muted chart-hint' }, 'Один запис — лінія з\'явиться після наступного.') : null));
+}
+
+export function exerciseChart(container, { weightMode, sessions, choices, end, line }) {
+  if (!sessions.length) return renderChart(container, chartSeries(weightMode, sessions));
+  const filters = { end, days: 0, warmups: true, leg: '', adj: {} };
+  const plot = h('div');
+  const detail = h('div', { class: 'chart-selection', 'aria-live': 'polite' });
+  const periods = [[0, 'Увесь час'], [30, '30 днів'], [90, '90 днів']];
+  const tabs = periods.map(([days, label]) => h('button', { type: 'button', dataset: { days },
+    onclick: () => { filters.days = days; draw(); } }, label));
+  const picker = (label, all, rows, change) => {
+    const select = h('select', { class: 'input', 'aria-label': label,
+      onchange: () => { change(select.value); draw(); } },
+    h('option', { value: '' }, all), rows.map(row => h('option', { value: row.id }, row.label)));
+    return h('label', { class: 'chart-option' }, label, select);
+  };
+  const check = h('input', { type: 'checkbox', checked: true,
+    onchange: () => { filters.warmups = check.checked; draw(); } });
+  const variants = choices.filter(a => a.options?.length).map(a =>
+    picker(a.label, 'Усі варіанти', a.options, id => { filters.adj[a.id] = id; }));
+  if (weightMode === 'legs') variants.push(picker('Ноги', 'Усі варіанти',
+    [{ id: 'both', label: 'Дві ноги' }, { id: 'left', label: 'Ліва' }, { id: 'right', label: 'Права' }],
+    value => { filters.leg = value; }));
+  let side = '';
+  if (weightMode === 'perHand') variants.push(picker('Рука', 'Ліва і права',
+    [{ id: 'left', label: 'Ліва' }, { id: 'right', label: 'Права' }], v => { side = v; }));
+  function draw() {
+    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(periods[i][0] === filters.days)));
+    const visible = filterChartSessions(sessions, filters);
+    const data = chartSeries(weightMode, visible);
+    if (side) data.series = data.series.filter(s => s.key === side);
+    detail.replaceChildren();
+    if (!data.series.length) {
+      mount(plot, h('p', { class: 'chart-empty' }, 'За цими умовами підходів немає.'));
+      return;
+    }
+    const byDay = new Map(visible.map(row => [row.date, row]));
+    const datePicker = h('select', { class: 'input chart-dates', 'aria-label': 'Підходи за день',
+      onchange: () => pick(datePicker.value) },
+    h('option', { value: '' }, 'Торкніться графіка чи оберіть день'),
+    [...byDay.keys()].sort().reverse().map(d => h('option', { value: d }, formatDate(d))));
+    const list = h('div', { class: 'chart-day' });
+    function pick(day) {
+      datePicker.value = day;
+      const row = byDay.get(day);
+      for (const dot of plot.querySelectorAll('.chart-dot')) {
+        dot.classList.toggle('is-selected', !!row && fullDate(Number(dot.dataset.day)) === formatDate(day));
+      }
+      list.replaceChildren(...(row ? row.sets.map((set, i) =>
+        h('div', null, h('b', null, row.setNumbers[i] + '. '), line(set))) : []));
+    }
+    renderChart(plot, data, pick);
+    detail.append(datePicker, list);
+  }
+  draw();
+  return mount(container,
+    h('div', { class: 'chart-filters' },
+      h('div', { class: 'chart-period', role: 'group', 'aria-label': 'Період графіка' }, tabs),
+      variants.length ? h('div', { class: 'chart-variants' }, variants) : null,
+      weightMode === 'cardio' ? null : h('label', { class: 'gym-check' }, check, 'Показувати розминку')),
+    plot, detail);
 }

@@ -117,6 +117,20 @@
   padding: 12px 10px 10px; box-shadow: var(--shadow-sm);
 }
 .chart-empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 0.95rem; }
+.chart-period, .chart-variants { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
+.chart-period button {
+  min-height: 44px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+  color: var(--muted); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+}
+.chart-period [aria-pressed=true] { background: var(--primary); color: var(--primary-text); }
+.chart-variants { grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr)); margin: 0; }
+.chart-option { display: grid; gap: 3px; min-width: 0; font-size: .85rem; color: var(--muted); }
+.chart-option .input, .chart-dates.input { font-size: 1rem; min-height: 44px; min-width: 0; padding: 7px; }
+.chart-filters .gym-check { font-size: .94rem; }
+.chart-dates.input { width: 100%; margin-top: 6px; text-overflow: ellipsis; }
+.chart-interactive { cursor: pointer; }
+.chart-interactive .chart-dot.is-selected { stroke: var(--text); stroke-width: 2; r: 6px; }
+.chart-day > div { padding: 9px 5px; border-bottom: 1px solid var(--line); font-size: .94rem; }
 .chart-svg { display: block; width: 100%; height: auto; }
 .chart-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
 .chart-axis { stroke: var(--line-strong); stroke-width: 1; }
@@ -454,7 +468,14 @@ body:has(.set-sheet) .toast { bottom: calc(136px + env(safe-area-inset-bottom));
 .mm-date { font-size: .9rem; color: var(--muted); margin: 8px 0 12px; }
 .mm-date input { padding: 6px 10px; }
 .mm-total strong { font-size: 1.15rem; letter-spacing: -.03em; }
-.mm-total span, .mm-card p { font-size: .82rem; color: var(--muted); }
+.mm-total span, .mm-average { display: grid; gap: 4px; margin-block: 10px; }
+.mm-average b { color: var(--primary); }
+.mm-average small, .mm-row strong small { color: var(--muted); font-weight: 500; font-size: .8rem; }
+.mm-scale { display: flex; gap: 5px; margin: 10px 0; }
+.mm-scale button { flex: 1; background: var(--surface-2); color: var(--muted); font: inherit; font-weight: 650; border-radius: 11px; border: 1px solid var(--line); min-height: 44px; cursor: pointer; }
+.mm-scale button[aria-pressed=true] { color: var(--primary-text); background: var(--primary); }
+.mm-row strong { text-align: right; }
+.mm-card p { font-size: .82rem; color: var(--muted); }
 .mm-total h2 { margin: 0; }
 .mm-card { padding: 14px; margin-bottom: 20px; }
 .mm-figures { display: flex; gap: 8px; margin: 12px 0; background: radial-gradient(ellipse, var(--primary-soft), transparent 73%); }

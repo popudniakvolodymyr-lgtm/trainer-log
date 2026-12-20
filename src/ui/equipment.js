@@ -5,9 +5,10 @@
 
 import { h, mount, sheet, toast, confirmDialog } from './dom.js';
 import { GROUPS, WEIGHT_MODES, exerciseWeightMode } from '../core/model.js';
+import { MUSCLES, groupsFor } from '../core/muscles.js';
 import { isOffMenu, matchesSearch } from '../core/catalog.js';
 import {
-  renameEquipment, setHidden, addEquipment, addExercise, renameExercise, removeExercise,
+  assignMuscles, renameEquipment, setHidden, addEquipment, addExercise, renameExercise, removeExercise,
   addAdjustment, renameAdjustment, renameOption, addOption, setPositionCount, removeAdjustment, parseOptions,
 } from '../schemes/equipment-edit.js';
 import { handleIcon } from '../schemes/handles.js';
@@ -53,19 +54,21 @@ function openEditor(store, initial, onDone) {
   let handle = null;
   const body = h('div', { class: 'eq-editor' });
 
-  async function commit(fn, okText = 'Збережено') {
+  async function commit(fn, okText = 'Збережено', errorBox = null) {
     let next;
     try {
       next = fn(eq);
     } catch (err) {
-      toast(err.message || 'Перевірте введене');
+      if (errorBox) errorBox.textContent = err.message;
+      else toast(err.message || 'Перевірте введене');
       return false;
     }
     try {
-      await store.put('equipment', next);
+      await store.put('equipment', next, { expected: eq });
     } catch (err) {
-      console.error(err);
-      toast('Не вдалося зберегти. Спробуйте ще раз.');
+      if (!(err instanceof RangeError)) console.error(err);
+      const message = err instanceof RangeError ? err.message : 'Не вдалося зберегти. Спробуйте ще раз.';
+      if (errorBox) errorBox.textContent = message; else toast(message, { duration: 5000 });
       return false;
     }
     eq = (await store.get('equipment', eq.id)) || next;
@@ -75,6 +78,19 @@ function openEditor(store, initial, onDone) {
     draw();
     toast(okText);
     return true;
+  }
+
+  function muscleEditor(ex) {
+    if (exerciseWeightMode(eq, ex.id) === 'cardio' || groupsFor(ex.id).length) return null;
+    const selected = new Set(groupsFor(ex.id, eq));
+    const list = h('details', { class: 'exercise-muscles' },
+      h('summary', null, 'Основні м’язи · ' + ([...selected].map(g => MUSCLES[g]).join(', ') || 'не вибрано')),
+      Object.entries(MUSCLES).map(([key, name]) => h('label', { class: 'gym-check' },
+        h('input', { type: 'checkbox', value: key, checked: selected.has(key),
+          onchange: e => e.target.checked ? selected.add(key) : selected.delete(key) }), name)),
+      h('button', { type: 'button', class: 'btn btn-primary',
+        onclick: () => commit(e => assignMuscles(e, ex.id, [...selected])) }, 'Зберегти групи'));
+    return list;
   }
 
   function adjustmentItem(a) {
@@ -89,11 +105,12 @@ function openEditor(store, initial, onDone) {
         parts.push(h('p', { class: 'approx' }, APPROX_TEXT),
           h('p', { class: 'eq-sub' }, 'Подивились у залі — впишіть точну кількість позицій, позначка зникне.'));
       }
+      const error = h('p', { class: 'field-error', role: 'alert' });
       parts.push(inlineEdit({
-        value: a.count, type: 'number', label: 'Кількість позицій', button: 'Позицій',
+        value: a.count, type: 'number', label: 'Кількість позицій', button: a.unknown || a.approx ? 'Уточнити' : 'Позицій',
         inputAttrs: { min: 2, max: 30, inputmode: 'numeric' },
-        onSave: (v) => commit((e) => setPositionCount(e, a.id, v)),
-      }));
+        onSave: (v) => commit((e) => setPositionCount(e, a.id, v), 'Кількість позицій збережено', error),
+      }), error);
     } else if (a.id === 'handle') {
       parts.push(h('div', { class: 'eq-kind' }, live(a.options).map((o) => h('span', { class: 'opt-pic opt-pic-small', title: o.label, html: handleIcon(o.id, { width: 54, height: 36 }) }))));
     } else {
@@ -110,7 +127,7 @@ function openEditor(store, initial, onDone) {
         if (ok) commit((e) => removeAdjustment(e, a.id), 'Регулювання прибрано');
       },
     }, 'Прибрати регулювання'));
-    return h('div', { class: 'eq-item' }, parts);
+    return h('div', { class: 'eq-item', dataset: { adjustment: a.id } }, parts);
   }
 
   function addAdjustmentForm() {
@@ -164,6 +181,7 @@ function openEditor(store, initial, onDone) {
         h('h3', null, 'Вправи'),
         exercises.map((x) => h('div', { class: 'eq-item' },
           inlineEdit({ value: x.name, label: 'Назва вправи', onSave: (v) => commit((e) => renameExercise(e, x.id, v)) }),
+          muscleEditor(x),
           ownModes ? h('p', { class: 'eq-sub' }, WEIGHT_MODES[exerciseWeightMode(eq, x.id)] || '') : null,
           exercises.length > 1 ? h('button', {
             class: 'btn btn-small btn-link-danger', type: 'button',
@@ -225,7 +243,7 @@ function openAddSheet(store, onCreated) {
     },
   },
   h('label', { class: 'label', for: 'eq-name' }, 'Назва'), name,
-  h('label', { class: 'label', for: 'eq-group' }, 'Група м\'язів'), group,
+  h('label', { class: 'label', for: 'eq-group' }, 'Розділ каталогу'), group,
   h('label', { class: 'label', for: 'eq-mode' }, 'Тип ваги'), mode,
   h('label', { class: 'label', for: 'eq-ex' }, 'Перша вправа (необов\'язково)'), exercise,
   error,
@@ -236,22 +254,34 @@ function openAddSheet(store, onCreated) {
   return handle;
 }
 
-export async function renderEquipment(container, ctx) {
+export async function renderEquipment(container, ctx, state = {}) {
   const { store } = ctx;
   const all = live(await store.all('equipment')).sort(sortEquipment);
-  const refresh = () => renderEquipment(container, ctx);
-  const edit = (eq) => openEditor(store, eq, (changed) => { if (changed) refresh(); });
+  const pending = eq => live(eq.adjustments).filter(a => a.approx || a.unknown);
+  const uncertain = all.filter(eq => !isOffMenu(eq) && pending(eq).length);
+  const refresh = () => renderEquipment(container, ctx, { query: search.value, check: verify.checked });
+  const edit = (eq) => {
+    const editor = openEditor(store, eq, changed => { if (changed) refresh(); });
+    if (verify.checked) {
+      const id = pending(eq)[0]?.id;
+      const item = [...editor.el.querySelectorAll('[data-adjustment]')].find(el => el.dataset.adjustment === id);
+      if (item) requestAnimationFrame(() => item.scrollIntoView({ block: 'center' }));
+    }
+  };
 
   const listBox = h('div');
   const search = h('input', {
     class: 'input', type: 'search', placeholder: 'Пошук тренажера', 'aria-label': 'Пошук тренажера', autocomplete: 'off',
   });
 
+  search.value = state.query || '';
+  const verify = h('input', { type: 'checkbox', checked: !!state.check, id: 'verify-scales' });
+  const filter = h('label', { class: 'gym-check verify-scales' }, verify,
+    'Потребує звірки · ' + uncertain.length + ' у меню');
   const drawList = () => {
     const q = search.value.trim().toLowerCase();
-    const shown = q
-      ? all.filter((e) => matchesSearch(e, q))
-      : all;
+    const shown = all.filter(e => (!verify.checked || pending(e).length)
+      && (!q || matchesSearch(e, q) || live(e.exercises).some(ex => ex.name.toLowerCase().includes(q))));
     if (!shown.length) {
       mount(listBox, h('p', { class: 'muted' }, 'Нічого не знайдено.'));
       return;
@@ -265,7 +295,8 @@ export async function renderEquipment(container, ctx) {
           h('button', { class: `eq-row${isOffMenu(e) ? ' is-hidden' : ''}`, type: 'button', dataset: { eq: e.id }, onclick: () => edit(e) },
             h('span', { class: 'eq-row-main' },
               h('span', { class: 'eq-row-name' }, e.name),
-              e.siteName && e.siteName !== e.name ? h('span', { class: 'eq-row-site' }, e.siteName) : null),
+              e.siteName && e.siteName !== e.name ? h('span', { class: 'eq-row-site' }, e.siteName) : null,
+              pending(e).length ? h('span', { class: 'verify-list' }, 'Уточнити · ' + pending(e).map(a => a.label).join(', ')) : null),
             e.hidden === true ? h('span', { class: 'eq-tag eq-tag-hidden' }, 'сховано') : null,
             e.retired && isOffMenu(e) ? h('span', { class: 'eq-tag eq-tag-hidden' }, 'прибрано з каталогу') : null,
             e.schemeId ? h('span', { class: 'eq-tag' }, 'схема') : null,
@@ -274,6 +305,7 @@ export async function renderEquipment(container, ctx) {
     }));
   };
   search.addEventListener('input', drawList);
+  verify.addEventListener('change', drawList);
   drawList();
 
   mount(container, h('div', { class: 'screen eq-screen' },
@@ -283,6 +315,6 @@ export async function renderEquipment(container, ctx) {
       class: 'btn btn-primary btn-big', type: 'button',
       onclick: () => openAddSheet(store, (eq) => { refresh(); edit(eq); }),
     }, '+ Додати свій тренажер'),
-    h('div', { class: 'eq-toolbar' }, search),
+    h('div', { class: 'eq-toolbar' }, search), filter,
     listBox));
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chartSeries } from '../src/core/chartdata.js';
+import { chartSeries, filterChartSessions } from '../src/core/chartdata.js';
 
 // Очікування пораховано вручну з прикладів нижче, не з коду під тестом.
 const day = (y, m, d) => Date.UTC(y, m - 1, d);
@@ -197,4 +197,23 @@ test('pickDateTicks: близькі дати на осі X не накладаю
   const spread = [day(1), day(10), day(20), day(30)];
   const xSpread = (t) => 58 + ((t - spread[0]) / (spread[3] - spread[0])) * 272;
   assert.deepEqual(pickDateTicks(spread, xSpread, { minGap: 46 }), spread);
+});
+
+test('фільтри графіка зберігають історію і справжній номер підходу', () => {
+  const set = { reps: 5, weight: 60, adj: { grip: 'wide' }, leg: 'right' };
+  const records = [
+    session('2026-10-01', [set]), session('2026-10-02', [{ ...set, warmup: true }, set, { ...set, leg: null }]),
+    session('2026-10-31', [{ ...set, adj: { grip: 'normal' } }, set]), session('2026-11-01', [set]),
+    session('2026-10-22', [set], { deleted: true }),
+  ];
+  const original = JSON.stringify(records);
+  const all = filterChartSessions(records);
+  assert.deepEqual(chartSeries('legs', all), chartSeries('legs', records));
+  const result = filterChartSessions(records, {
+    end: '2026-10-31', days: 30, warmups: false, leg: 'right', adj: { grip: 'wide' },
+  });
+  assert.deepEqual(result.map(s => s.date), ['2026-10-02', '2026-10-31']);
+  assert.deepEqual(chartSeries('legs', result).series[0].points.map(p => p.n), [2, 2]);
+  assert.equal(filterChartSessions(records, { leg: 'both' }).length, 1);
+  assert.equal(JSON.stringify(records), original);
 });

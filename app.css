@@ -302,6 +302,7 @@ a { color: var(--primary); }
   opacity: 0; pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
 }
+.toast:not(.cat-toast) { width: max-content; border-radius: 18px; text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* --- регулювання (заглушка схеми) --- */

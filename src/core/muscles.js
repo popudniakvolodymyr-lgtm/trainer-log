@@ -28,7 +28,17 @@ for (const [group, names] of Object.entries(exercises)) {
   }
 }
 
-export const groupsFor = id => targets.get(id) || [];
+export function validGroups(groups) {
+  return Array.isArray(groups) && groups.every(g => typeof g === 'string' && Object.hasOwn(MUSCLES, g))
+    && new Set(groups).size === groups.length;
+}
+
+export function groupsFor(id, machine) {
+  const assigned = machine?.exercises?.find(ex => ex.id === id)?.muscles;
+  return validGroups(assigned) ? assigned : targets.get(id) || [];
+}
+
+export const weeklyAverage = (count, days) => days > 0 ? Math.round(count * 70 / days) / 10 : 0;
 export const level = n => n === 0 ? 0 : n <= 5 ? 1 : n <= 10 ? 2 : n <= 15 ? 3 : 4;
 
 // Календарні дні включно з останнім днем. UTC лише для арифметики без переходів літнього часу.
@@ -38,7 +48,8 @@ export function firstDay(end, days) {
   return date.toISOString().slice(0, 10);
 }
 
-export function muscleLoad(sessions, clientId, end, days) {
+export function muscleLoad(sessions, clientId, end, days, equipment = []) {
+  const machines = new Map(equipment.map(eq => [eq.id, eq]));
   const start = firstDay(end, days);
   const groups = Object.fromEntries(Object.keys(MUSCLES).map(key => [key, { count: 0, rows: new Map() }]));
   const other = { count: 0, rows: new Map() };
@@ -50,7 +61,7 @@ export function muscleLoad(sessions, clientId, end, days) {
     const count = strength.filter(set => !set.warmup).length;
     warmups += strength.length - count;
     if (!count) continue;
-    const keys = groupsFor(s.exerciseId);
+    const keys = groupsFor(s.exerciseId, machines.get(s.equipmentId));
     if (keys.length) { total += count; dates.add(s.date); }
     for (const group of keys.length ? keys.map(k => groups[k]) : [other]) {
       const id = s.equipmentId + '|' + s.exerciseId;
@@ -61,5 +72,6 @@ export function muscleLoad(sessions, clientId, end, days) {
       group.count += count;
     }
   }
-  return { start, end, groups, other, total, warmups, workouts: dates.size };
+  const covered = [...dates].sort();
+  return { start, end, groups, other, total, warmups, workouts: dates.size, first: covered[0], last: covered.at(-1) };
 }

@@ -1,6 +1,6 @@
 import { h, sheet } from './dom.js';
-import { formatDate } from '../core/model.js';
-import { MUSCLES, muscleLoad, level } from '../core/muscles.js';
+import { formatDate, formatNumber } from '../core/model.js';
+import { MUSCLES, muscleLoad, level, weeklyAverage } from '../core/muscles.js';
 
 // Праві половини силуетів з єдиною віссю симетрії x=80. Обидві сторони — одна зона натискання.
 const outline = [
@@ -64,6 +64,7 @@ const amount = n => n + ' ' + (n % 100 >= 11 && n % 100 <= 14 ? 'підході�
 
 export function musclesView({ sessions, equipment, clientId, todayStr, view, onView, onLeave, navigate }) {
   let days = view.loadDays || 7;
+  let average = !!view.loadAverage;
   let end = view.loadEnd && view.loadEnd <= todayStr ? view.loadEnd : todayStr;
   const eqs = new Map(equipment.map(eq => [eq.id, eq]));
   const output = h('div', { class: 'mm-output', 'aria-live': 'polite' });
@@ -76,11 +77,17 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
   const buttons = periods.map(([value, name]) => h('button', { type: 'button',
     onclick: () => { days = value; refresh(); } }, name));
   function refresh() {
-    onView({ loadDays: days, loadEnd: end === todayStr ? null : end });
+    onView({ loadDays: days, loadAverage: average, loadEnd: end === todayStr ? null : end });
     draw();
   }
   function draw() {
-    const { groups, other, start, total, warmups, workouts } = muscleLoad(sessions, clientId, end, days);
+    const { groups, other, start, total, warmups, workouts, first, last } = muscleLoad(sessions, clientId, end, days, equipment);
+    const perWeek = days > 7 && average;
+    const weekly = n => formatNumber(weeklyAverage(n, days));
+    const display = Object.fromEntries(Object.entries(groups).map(([key, g]) =>
+      [key, { count: perWeek ? weeklyAverage(g.count, days) : g.count }]));
+    const toggle = (label, mode) => h('button', { type: 'button', 'aria-pressed': String(mode === average),
+      onclick: () => { average = mode; refresh(); } }, label);
     buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(days === periods[i][0])));
     const range = (days === 1 ? '' : formatDate(start) + ' – ') + formatDate(end);
     function open(key) {
@@ -89,6 +96,7 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
       const panel = sheet(h('div', { class: 'mm-details' },
         h('div', { class: 'muted' }, range),
         h('h2', null, amount(group.count)),
+        days > 7 ? h('p', null, 'У середньому за 7 днів · ' + weekly(group.count)) : null,
         rows.length ? h('p', null, 'Останнє виконання за період · ' + formatDate(rows[0].last))
           : h('p', null, 'За цей період підходів немає.'),
         rows.map(row => {
@@ -112,19 +120,26 @@ export function musclesView({ sessions, equipment, clientId, todayStr, view, onV
     output.replaceChildren(
       h('section', { class: 'card mm-card' },
         h('div', { class: 'mm-total' }, h('strong', null, amount(total)), h('span', null, range)),
+        ...(days > 7 ? [h('div', { class: 'mm-average' },
+          h('b', null, 'За 7 днів у середньому · ' + weekly(total)),
+          first ? h('small', null, 'Записи · ' + formatDate(first) + (first === last ? '' : ' – ' + formatDate(last))) : null),
+        h('div', { class: 'mm-scale', role: 'group', 'aria-label': 'Колір карти' },
+          toggle('Сума', false), toggle('За 7 днів', true))] : []),
         ...(warmups ? [h('p', { class: 'muted' }, 'Окремо розминка · ' + amount(warmups))] : []),
-        h('div', { class: 'mm-figures' }, figure(front, groups, 'Спереду', open), figure(rear, groups, 'Ззаду', open)),
+        h('div', { class: 'mm-figures' }, figure(front, display, 'Спереду', open), figure(rear, display, 'Ззаду', open)),
         h('div', { class: 'mm-legend', 'aria-label': 'Кількість підходів' },
-          ['0', '1–5', '6–10', '11–15', '16+'].map((n, i) => h('span', { class: 'mm-' + i }, n))),
+          (perWeek ? ['0', '≤5', '≤10', '≤15', '>15'] : ['0', '1–5', '6–10', '11–15', '16+']).map((n, i) => h('span', { class: 'mm-' + i }, n))),
         h('p', { class: 'muted' }, total ? 'Натисніть на м’яз або назву групи, щоб побачити вправи.'
           : 'За цей період немає підходів для карти. Виберіть інший період або запишіть вправу.')),
       h('div', { class: 'mm-total' }, h('h2', null, 'Групи м’язів'), h('span', null, 'Днів із вправами · ' + workouts)),
       h('div', { class: 'mm-list' }, keys.map(key => h('button', { type: 'button',
-        class: 'mm-row mm-' + level(groups[key].count), onclick: () => open(key) },
-        h('i'), h('span', null, MUSCLES[key]), h('strong', null, groups[key].count), '›'))),
+        class: 'mm-row mm-' + level(display[key].count), onclick: () => open(key) },
+        h('i'), h('span', null, MUSCLES[key]), h('strong', null, groups[key].count, days > 7
+          ? h('small', null, weekly(groups[key].count) + ' / 7 дн.') : null), '›'))),
       other.count ? h('button', { type: 'button', class: 'btn', onclick: () => open('other') },
         'Без групи · ' + amount(other.count)) : null,
       h('details', null, h('summary', null, 'Як рахуємо підходи'),
+        h('p', null, 'Середнє за 7 календарних днів — сума за вибраний період, помножена на 7 і поділена на кількість днів у ньому. Дні без записів теж входять у розрахунок.'),
         h('p', null, 'Один запис — один підхід, навіть коли вказані дві ваги. Окремі записи для лівої та правої сторони рахуємо окремо. Позначені розминкові підходи рахуємо окремо, без зміни кольорів карти.'),
         h('p', null, 'Підхід додається до кожної основної групи вправи. Наприклад, присідання зараховуємо квадрицепсам і сідницям, а в підсумку — один раз. Допоміжні м’язи окремо не рахуємо.'),
         h('p', null, 'Кардіо й вправи без групи не входять у підсумок. Колір показує кількість підходів, без урахування ваги, повторень чи відновлення.')));
