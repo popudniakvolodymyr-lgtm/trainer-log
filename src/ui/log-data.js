@@ -251,17 +251,3 @@ export async function deleteClient(store, clientId) {
   for (const s of settings) await store.remove('settings', s.id);
   await store.remove('clients', clientId);
 }
-
-/** id тренажерів, де в клієнта є записи, — найсвіжіші першими. */
-export function recentEquipmentIds(sessions) {
-  const latest = new Map();
-  for (const s of sessions) {
-    const prev = latest.get(s.equipmentId);
-    if (!prev || s.date > prev.date || (s.date === prev.date && (s.updatedAt || 0) > prev.at)) {
-      latest.set(s.equipmentId, { date: s.date, at: s.updatedAt || 0 });
-    }
-  }
-  return [...latest.entries()]
-    .sort((a, b) => (a[1].date < b[1].date ? 1 : a[1].date > b[1].date ? -1 : b[1].at - a[1].at))
-    .map(([id]) => id);
-}

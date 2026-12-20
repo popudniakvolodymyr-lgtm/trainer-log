@@ -13,6 +13,27 @@ export function searchExercises(equipment, query) {
 }
 
 // Суперсет є взаємною парою. Заміна будь-якого учасника звільняє попереднього партнера.
+export function favoriteChange(profile, id, exact) {
+  const field = exact ? 'favoriteExercises' : 'favorites';
+  const ids = new Set(profile[field]);
+  if (!ids.delete(id)) ids.add(id);
+  return { [field]: [...ids] };
+}
+
+// У кросовера шість незалежних історій. Не згортаємо їх до однієї кнопки.
+export function recentExercises(sessions, upTo = null) {
+  const latest = new Map();
+  for (const row of sessions) {
+    if (row.deleted || !row.sets?.length || !row.exerciseId || (upTo && row.date > upTo)) continue;
+    const prev = latest.get(row.exerciseId);
+    if (!prev || row.date > prev.date || (row.date === prev.date && row.updatedAt > (prev.updatedAt || 0))) {
+      latest.set(row.exerciseId, row);
+    }
+  }
+  return [...latest.values()].sort((a, b) => b.date.localeCompare(a.date)
+    || (b.updatedAt || 0) - (a.updatedAt || 0) || a.exerciseId.localeCompare(b.exerciseId));
+}
+
 export function pairExercises(current, a, b) {
   const pairs = { ...current };
   for (const id of [a, b]) {
@@ -58,6 +79,7 @@ export function validGym(meta, isId) {
   return (meta.alternatives === undefined || dict(meta.alternatives, x => x && time(x.updatedAt) && dict(x.rules, list)))
     && (meta.gym === undefined || dict(meta.gym, p => p && time(p.updatedAt)
       && (p.favorites === undefined || list(p.favorites))
+      && (p.favoriteExercises === undefined || list(p.favoriteExercises))
       && (p.rest === undefined || dict(p.rest, n => Number.isInteger(n) && n >= 5 && n <= 3600))
       && (p.pairs === undefined || dict(p.pairs, isId))
       && (p.started == null || time(p.started))

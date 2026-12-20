@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pairExercises, summaryForDay, searchExercises, workoutChange } from '../src/core/gym.js';
+import { recentExercises, favoriteChange, pairExercises, summaryForDay, searchExercises, workoutChange } from '../src/core/gym.js';
 import { seedEquipment } from '../src/core/catalog.js';
 import { changeSet, mergeSession, reverseSet } from '../src/core/revisions.js';
 import { buildPackage, parsePackage, applyImport } from '../src/core/sync.js';
@@ -59,12 +59,12 @@ test('скасування правки, додавання і видаленн�
 });
 
 test('клієнт отримує лише свої заміни, резервна копія зберігає також локальні параметри', () => {
-  const meta = { role: 'trainer', gym: { c: { favorites: ['eq-03'], updatedAt: 1 } },
+  const meta = { role: 'trainer', gym: { c: { favorites: ['eq-03'], favoriteExercises: ['eq-crossover-f'], updatedAt: 1 } },
     alternatives: { c: { rules: { a: ['b'] }, updatedAt: 5 }, d: { rules: { a: ['secret'] }, updatedAt: 7 } } };
   const data = { clients: [{ id: 'c', name: 'Клієнт', updatedAt: 1 }] };
   const pkg = buildPackage('trainer-to-client', data, meta);
   const text = JSON.stringify(pkg);
-  assert.doesNotMatch(text, /secret|favorites/);
+  assert.doesNotMatch(text, /secret|favorites|favoriteExercises/);
   const parsed = parsePackage(text);
   assert.ok(parsed.ok);
   const state = { meta: { role: 'client', clientId: 'c' }, ...data };
@@ -76,4 +76,17 @@ test('клієнт отримує лише свої заміни, резервн
   assert.deepEqual(applyImport(backup.pkg, { meta: {} }).state.meta.gym, meta.gym);
   pkg.alternatives.rules.a = 'bad';
   assert.equal(parsePackage(JSON.stringify(pkg)).ok, false);
+});
+
+test('останні й обрані розрізняють дві вправи одного тренажера, старі зірочки залишаються', () => {
+  const row = (exerciseId, date, updatedAt) => ({ equipmentId: 'eq', exerciseId, date, updatedAt, sets: [{}] });
+  const sessions = [row('b', '2026-11-02', 2), row('b', '2026-11-02', 5), row('a', '2026-11-02', 3),
+    row('a', '2026-11-01', 8), { ...row('d', '2026-11-03', 9), deleted: true }];
+  assert.deepEqual(recentExercises(sessions).map(s => s.exerciseId), ['b', 'a']);
+  assert.deepEqual(recentExercises(sessions, '2026-11-01').map(s => s.exerciseId), ['a']);
+  const profile = { favorites: ['eq'], favoriteExercises: ['b'] };
+  assert.deepEqual(favoriteChange(profile, 'a', true), { favoriteExercises: ['b', 'a'] });
+  assert.deepEqual(favoriteChange(profile, 'eq', false), { favorites: [] });
+  assert.deepEqual(favoriteChange(profile, 'b', true), { favoriteExercises: [] });
+  assert.deepEqual(profile, { favorites: ['eq'], favoriteExercises: ['b'] });
 });

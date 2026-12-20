@@ -15,7 +15,7 @@ import { openSetForm } from './log-form.js';
 import { comparison } from './stats.js';
 import { plannedToday, prescription } from './program.js';
 import { analyse } from '../core/stats.js';
-import { exerciseTools } from './gym.js';
+import { exerciseTools, favoriteStar } from './gym.js';
 import { profileOf } from '../core/gym.js';
 import { restAfterSet } from './clock.js';
 import {
@@ -281,7 +281,8 @@ export async function renderExercise(container, ctx) {
 
   mount(container, h('div', { class: 'screen has-bar' },
     h('header', { class: 'ex-head' },
-      h('h1', null, equipment.name),
+      h('div', { class: 'exercise-heading' }, h('h1', null, equipment.name),
+        favoriteStar({ store, clientId: client.id }, profileOf(meta, client.id), equipment, exercise, null, 'ex-star')),
       showSub || singleName || role === 'trainer'
         ? h('p', { class: 'muted ex-sub' }, [showSub, singleName, role === 'trainer' ? client.name : null].filter(Boolean).join(' · '))
         : null),

@@ -257,7 +257,12 @@ async function exerciseStore(reports, code) {
   const search = root.querySelector('input[type=search]');
   search.value = 'кросовер канат';
   search.dispatchEvent(new Event('input'));
-  await waitFor('a[href$="/eq-crossover-c"]');
+  const rope = await waitFor('a[href$="/eq-crossover-c"]');
+  rope.closest('.gym-card').querySelector('.gym-star').click();
+  await waitFor('.eq-favorites a[href$="/eq-crossover-c"]');
+  const pinned = (await db.getMeta()).gym.c;
+  check(pinned.favoriteExercises.includes('eq-crossover-c') && pinned.favorites.includes('eq-03'),
+    'ярлик вправи не змінює обраний тренажер');
   search.value = '';
   search.dispatchEvent(new Event('input'));
   check(root.querySelector('.group-strip [aria-pressed=true]').dataset.group === 'dumbbells', 'група після пошуку');

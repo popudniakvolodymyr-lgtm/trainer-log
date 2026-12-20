@@ -1,7 +1,7 @@
 import { h, sheet, toast, confirmDialog, sheetHistorySettled } from './dom.js';
 import { formatDate, today } from '../core/model.js';
 import { PRESETS, formatClock } from '../core/timer.js';
-import { pairExercises, profileOf, rulesOf, summaryForDay, workoutChange } from '../core/gym.js';
+import { favoriteChange, pairExercises, profileOf, rulesOf, summaryForDay, workoutChange } from '../core/gym.js';
 
 const button = (label, click, cls = 'btn') => h('button', {
   type: 'button', class: cls, onclick: async e => {
@@ -12,6 +12,28 @@ const button = (label, click, cls = 'btn') => h('button', {
     finally { el.disabled = false; }
   },
 }, label);
+
+// Зірочка групи зберігає тренажер, зірочка конкретної вправи — її власний id.
+export function favoriteStar({ store, clientId }, profile, eq, ex, changed, cls = 'gym-star') {
+  const exact = !!ex && eq.exercises.filter(e => !e.deleted).length > 1;
+  const id = exact ? ex.id : eq.id;
+  const key = exact ? 'favoriteExercises' : 'favorites';
+  const star = h('button', { type: 'button', class: cls, dataset: { id, key },
+    'aria-label': 'Обране · ' + (exact ? ex.name : eq.name),
+    'aria-pressed': String(!!profile[key]?.includes(id)),
+    onclick: async () => {
+      star.disabled = true;
+      try {
+        const next = await store.updateGym(clientId, old => favoriteChange(old, id, exact));
+        const active = next[key].includes(id);
+        star.setAttribute('aria-pressed', String(active));
+        changed?.(next);
+        toast(active ? 'Додано до обраних' : 'Прибрано з обраних');
+      } catch { toast('Не вдалося змінити обране'); }
+      finally { star.disabled = false; }
+    } }, '★');
+  return star;
+}
 
 export function workoutPanel(ctx, { clientId, sessions, todayStr }) {
   const profile = profileOf(ctx.meta, clientId);

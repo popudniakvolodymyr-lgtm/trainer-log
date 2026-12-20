@@ -15,17 +15,17 @@ import { onlineButton } from './online.js';
 
 import { h, mount, sheet, toast } from './dom.js';
 import { GROUPS, today, formatDate } from '../core/model.js';
-import { searchExercises, profileOf } from '../core/gym.js';
+import { searchExercises, profileOf, recentExercises } from '../core/gym.js';
 import { dailyPlan } from './program.js';
 import { statsView } from './stats.js';
 import { clientHeading } from './goals.js';
-import { workoutPanel } from './gym.js';
+import { favoriteStar, workoutPanel } from './gym.js';
 import { menuEquipment } from '../core/catalog.js';
 import {
-  listSessions, recentEquipmentIds, reorderDay, listMeasurements, saveMeasurement, deleteMeasurement,
+  listSessions, reorderDay, listMeasurements, saveMeasurement, deleteMeasurement,
 } from './log-data.js';
 import { sendButton, backupBanner } from './exchange.js';
-import { equipmentIcon } from '../schemes/index.js';
+import { equipmentIcon, adjustmentRows } from '../schemes/index.js';
 import { todayView } from './today.js';
 import { calendarView } from './calendar.js';
 import { musclesView } from './muscles.js';
@@ -38,16 +38,17 @@ const eqHref = (clientId, equipmentId, date = null, ex = null) =>
   `#/client/${encodeURIComponent(clientId)}/eq/${encodeURIComponent(equipmentId)}${ex ? '/' + encodeURIComponent(ex.id) : ''}${date ? `?date=${date}` : ''}`;
 
 /** Кнопка тренажера: назва (власна) і дрібно — назва з сайту, якщо відрізняється. */
-function equipmentButton(clientId, eq, muted = false, onLeave = null, date = null, ex = null) {
+function equipmentButton(clientId, eq, muted = false, onLeave = null, date = null, ex = null, summary = null) {
   const sub = ex && ex.name !== eq.name ? eq.name : eq.siteName && eq.siteName !== eq.name ? eq.siteName : null;
   return h('a', {
-    class: `eq-btn${muted ? ' is-rare' : ''}`, href: eqHref(clientId, eq.id, date, ex), dataset: { eq: eq.id },
+    class: `eq-btn${muted ? ' is-rare' : ''}`, href: eqHref(clientId, eq.id, date, ex), dataset: { eq: eq.id, exercise: ex?.id || '' },
     onclick: onLeave,
   },
     h('span', { class: 'eq-ico', 'aria-hidden': 'true', html: equipmentIcon(eq, undefined, ex?.id) }),
     h('span', { class: 'eq-text' },
       h('span', { class: 'eq-name' }, ex?.name || eq.name),
-      sub ? h('span', { class: 'eq-sub' }, sub) : null));
+      sub ? h('span', { class: 'eq-sub' }, sub) : null,
+      summary));
 }
 
 /** Збережене місце меню цього кроку історії: { scrollY, query } або null. */
@@ -96,14 +97,23 @@ function searchInput() {
  * Меню тренажерів за групами + «Останні» і пошук (вкладка «Тренажери» і панель «Додати запис на цей день»).
  * date — посилання ведуть на запис цієї дати. → { body, noMatch, filter() }
  */
-function equipmentMenu({ store, meta, clientId, equipment: all, sessions, search, onLeave, date = null }) {
+function equipmentMenu({ store, meta, clientId, equipment: all, sessions, settings = [], search, onLeave, date = null }) {
   // Сховане й прибране з каталогу — лише якщо на ньому є записи клієнта (П5, П9).
   const menu = menuEquipment(all, sessions);
   const mutedIds = new Set(menu.filter((x) => x.muted).map((x) => x.equipment.id));
   const equipment = menu.map((x) => x.equipment);
   const byId = new Map(equipment.map((e) => [e.id, e]));
-  const recent = recentEquipmentIds(sessions).map(id => byId.get(id)).filter(Boolean);
-  let favorites = new Set(profileOf(meta, clientId).favorites);
+  const exercises = new Map();
+  for (const eq of equipment) {
+    for (const ex of eq.exercises || []) if (!ex.deleted) exercises.set(ex.id, { eq, ex });
+  }
+  const recent = recentExercises(sessions, date).map(row => exercises.get(row.exerciseId)).filter(Boolean);
+  const values = new Map();
+  for (const setting of settings) {
+    if (!values.has(setting.exerciseId)) values.set(setting.exerciseId, {});
+    values.get(setting.exerciseId)[setting.adjustmentId] = setting.value;
+  }
+  let profile = profileOf(meta, clientId);
   const body = h('div', { class: 'eq-menu' });
   const noMatch = h('p', { class: 'muted', hidden: true }, 'Нічого не знайдено');
   const groups = Object.entries(GROUPS).filter(([group]) => equipment.some(eq => eq.group === group));
@@ -116,35 +126,39 @@ function equipmentMenu({ store, meta, clientId, equipment: all, sessions, search
   const results = h('div');
   body.append(pinned, catalog, results);
 
-  async function toggle(eq) {
-    try {
-      const next = await store.updateGym(clientId, old => {
-        const ids = new Set(old.favorites);
-        if (ids.has(eq.id)) ids.delete(eq.id); else ids.add(eq.id);
-        return { favorites: [...ids] };
-      });
-      favorites = new Set(next.favorites);
-      paintPinned();
-      showGroup();
-      for (const star of body.querySelectorAll('.gym-star')) {
-        star.setAttribute('aria-pressed', String(favorites.has(star.dataset.id)));
-      }
-      toast(favorites.has(eq.id) ? 'Додано до обраних' : 'Прибрано з обраних');
-    } catch { toast('Не вдалося змінити обране'); }
+  function changed(next) {
+    profile = next;
+    paintPinned();
+    showGroup();
+    for (const star of body.querySelectorAll('.gym-star')) {
+      star.setAttribute('aria-pressed', String(!!profile[star.dataset.key]?.includes(star.dataset.id)));
+    }
   }
-
-  const card = (eq, ex = null) => h('div', { class: 'gym-card' },
-    equipmentButton(clientId, eq, mutedIds.has(eq.id), onLeave, date, ex),
-    h('button', { type: 'button', class: 'gym-star', dataset: { id: eq.id },
-      'aria-label': 'Обране · ' + eq.name, 'aria-pressed': String(favorites.has(eq.id)),
-      onclick: () => toggle(eq) }, '★'));
+  function summary(eq, ex) {
+    const target = ex || eq.exercises.find(e => !e.deleted);
+    const current = values.get(target?.id);
+    if (!current) return null;
+    const labels = adjustmentRows(eq, current, null, target.id).filter(r => r.set);
+    if (!labels.length) return null;
+    return h('span', { class: 'eq-settings' }, labels.map(row =>
+      h('span', null, row.label + ' · ' + row.value, row.approx
+        ? h('small', { title: 'Шкалу треба звірити' }, ' (орієнтовно)') : null)));
+  }
+  const card = (eq, ex = null, pinned = false) => h('div', { class: 'gym-card' },
+    equipmentButton(clientId, eq, mutedIds.has(eq.id), onLeave, date, ex, pinned ? summary(eq, ex) : null),
+    favoriteStar({ store, clientId }, profile, eq, ex, changed));
   const section = (title, cards, cls = '') => h('section', { class: 'eq-group ' + cls },
     h('h2', null, title, h('span', { class: 'group-count' }, cards.length)), h('div', { class: 'eq-grid' }, cards));
   function paintPinned() {
-    const chosen = [...favorites].map(id => byId.get(id)).filter(Boolean);
-    const rest = recent.filter(e => group === 'recent' || !favorites.has(e.id)).slice(0, RECENT_LIMIT);
-    mount(pinned, chosen.length ? section('Обрані', chosen.map(e => card(e)), 'eq-favorites') : null,
-      rest.length ? section('Останні', rest.map(e => card(e)), 'eq-recent') : null);
+    const chosen = [
+      ...(profile.favorites || []).map(id => byId.get(id)).filter(Boolean).map(eq => ({ eq })),
+      ...(profile.favoriteExercises || []).map(id => exercises.get(id)).filter(Boolean),
+    ];
+    const displayed = new Set(chosen.map(({ eq, ex }) => ex?.id || eq.exercises.find(e => !e.deleted)?.id));
+    const rest = recent.filter(({ ex }) => group === 'recent' || !displayed.has(ex.id)).slice(0, RECENT_LIMIT);
+    const tile = ({ eq, ex }) => card(eq, ex, true);
+    mount(pinned, chosen.length ? section('Обрані', chosen.map(tile), 'eq-favorites') : null,
+      rest.length ? section('Останні', rest.map(tile), 'eq-recent') : null);
   }
   paintPinned();
   for (const [key, title] of groups) {
@@ -327,7 +341,7 @@ export async function renderClient(container, ctx) {
       ...st,
       menu: {
         clientId: client.id, scrollY: window.scrollY, query: search.value,
-        eq: btn ? btn.dataset.eq : null,
+        eq: btn ? btn.dataset.eq : null, exercise: btn?.dataset.exercise,
         favorite: !!btn?.closest('.eq-favorites'),
         recent: !!(btn && btn.closest('.eq-recent')),
         top: btn ? Math.round(btn.getBoundingClientRect().top) : null,
@@ -335,9 +349,9 @@ export async function renderClient(container, ctx) {
     }, '');
   };
 
-  const equipment = await store.all('equipment');
+  const [equipment, settings] = await Promise.all([store.all('equipment'), store.byClient('settings', client.id)]);
   const { body, noMatch, filter, strip } = equipmentMenu({
-    store, meta: ctx.meta, clientId: client.id, equipment, sessions, search, onLeave: remember,
+    store, meta: ctx.meta, clientId: client.id, equipment, sessions, settings, search, onLeave: remember,
   });
 
   // Місце меню застосовується один раз — при поверненні на цей крок; потім стирається,
@@ -366,7 +380,7 @@ export async function renderClient(container, ctx) {
     // Після вставки в DOM: та сама кнопка — на тому ж місці екрана, хоч би «Останні» й подовшали.
     requestAnimationFrame(() => {
       const btns = [...container.querySelectorAll('.eq-btn')]
-        .filter((b) => b.dataset.eq === saved.eq && !b.hidden && b.offsetParent);
+        .filter((b) => b.dataset.eq === saved.eq && (!saved.exercise || b.dataset.exercise === saved.exercise) && !b.hidden && b.offsetParent);
       const btn = btns.find(b => !!b.closest('.eq-favorites') === !!saved.favorite && !!b.closest('.eq-recent') === saved.recent) || btns[0];
       if (!btn) return;
       const rect = btn.getBoundingClientRect();
