@@ -1,4 +1,5 @@
-import './sw.js';
+// Нова версія має змінювати й основний файл, який браузер перевіряє на оновлення.
+import './sw.js?v=58';
 import { openStore } from './src/store.js';
 import { currentPlan, catTitle, notice } from './src/core/reminders.js';
 

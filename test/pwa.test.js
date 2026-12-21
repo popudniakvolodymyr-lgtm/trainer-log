@@ -50,11 +50,17 @@ test('manifest: українська назва, standalone, відносні st
   }
 });
 
-test('sw.js: є CACHE_VERSION і в кеші всі файли програми', () => {
-  assert.match(read('sw.js'), /const\s+CACHE_VERSION\s*=/);
+test('оновлення кешу змінює також основний файл service worker', () => {
+  const version = read('sw.js').match(/const\s+CACHE_VERSION\s*=\s*(\d+)\s*;/)?.[1];
+  assert.ok(version);
+  const imported = read('push-worker.js').match(/^import\s+['"]\.\/sw\.js\?v=(\d+)['"]/m)?.[1];
+  assert.equal(imported, version, 'Оновіть ?v= в імпорті sw.js у push-worker.js разом із CACHE_VERSION');
+});
+
+test('sw.js: у кеші всі файли програми', () => {
   const list = precache();
   const required = [
-    './', 'index.html', 'app.css', 'manifest.webmanifest',
+    './', 'index.html', 'app.css', 'manifest.webmanifest', 'push-worker.js',
     ...walk('src'), ...walk('css'), ...walk('icons'), ...walk('images'),
   ].map((p) => p.replace(/^\.\//, ''));
   for (const f of required) assert.ok(list.includes(f), `не в PRECACHE: ${f || './'}`);

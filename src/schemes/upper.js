@@ -1772,8 +1772,8 @@ function studioExercise(id, label, grip = null) {
 export const SCHEMES = [
   plateChestPress, lateralRaise, plateShoulderPress, abStation, assistedDip, assistedPullup,
   tricepsPress, cableCurl, leverPulldown, leverRow, cablePull, latPulldown, pullupBar, crossoverModule,
-  studioExercise('smith-bench', 'Жим у Сміті на горизонтальній лаві', { x: 216, y: 103 }),
-  studioExercise('smith-incline', 'Жим у Сміті на похилій лаві', { x: 216, y: 90 }),
+  studioExercise('smith-bench', 'Жим у Сміті на горизонтальній лаві', { x: 190, y: 136 }),
+  studioExercise('smith-incline', 'Жим у Сміті на похилій лаві', { x: 190, y: 94 }),
   studioExercise('crunch-mat', 'Скручування на килимку на підлозі'),
   studioExercise('crunch-decline', 'Скручування на похилій лаві'),
   studioExercise('plate-front', 'Підйом диска перед собою на прямих руках'),
