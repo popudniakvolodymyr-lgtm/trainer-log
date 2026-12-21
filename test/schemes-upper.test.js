@@ -17,7 +17,7 @@ const UPPER_IDS = [
   'lat-pulldown',
 ];
 const DUMBBELL_IDS = [
-  'db-curl', 'db-bench-curl', 'db-hammer', 'db-lateral', 'db-front', 'db-press', 'db-fly',
+  'db-curl', 'db-bench-curl', 'db-hammer', 'db-lateral', 'db-front', 'db-front-fly', 'db-press', 'db-fly',
   'db-seated-press', 'db-row', 'db-overhead', 'db-lunge', 'db-squat',
 ];
 
@@ -217,9 +217,9 @@ test('lever-pulldown.js — та сама схема, що в upper.js', () => {
   assert.match(ariaLabel(schemeFor(byId['eq-22']).art({ exerciseId: 'eq-22-a' })), /горизонтальн/i);
 });
 
-test('гантелі: 12 різних схем, у підписі — назва вправи з каталогу, без регулювань і бейджів', () => {
+test('гантелі: різні схеми, у підписі — назва вправи з каталогу, без регулювань і бейджів', () => {
   const dbs = seed.filter((e) => e.group === 'dumbbells');
-  assert.equal(dbs.length, 12);
+  assert.deepEqual(dbs.map(e => e.schemeId), DUMBBELL_IDS);
   const svgs = new Set();
   for (const eq of dbs) {
     const svg = schemeFor(eq).draw({}, eq.adjustments);
@@ -228,7 +228,7 @@ test('гантелі: 12 різних схем, у підписі — назва
     assert.ok(!svg.includes('data-adj=') && !svg.includes('data-badge'), eq.id);
     svgs.add(svg);
   }
-  assert.equal(svgs.size, 12, 'усі 12 малюнків різні');
+  assert.equal(svgs.size, DUMBBELL_IDS.length, 'усі малюнки різні');
 });
 
 test('усі схеми тренажерів різні (жодна не підмінена іншою)', () => {

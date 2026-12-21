@@ -8,17 +8,18 @@ import { exerciseWeightMode, formatSetLine, validateSet, weightStep } from '../s
 import { programOptions } from '../src/core/program.js';
 import { chartSeries } from '../src/core/chartdata.js';
 import { analyse } from '../src/core/stats.js';
-import { equipmentIcon, schemeFor, schemeSvg } from '../src/schemes/index.js';
+import { equipmentIcon, noAdjustmentsText, schemeFor, schemeSvg } from '../src/schemes/index.js';
 
 const catalog = seedEquipment();
 const machine = slug => catalog.find(e => e.id === 'eq-' + slug);
-const pairs = [['bb-bench', 'bb-incline'], ['smith-bench', 'smith-incline'],
+const pairs = [['db-front', 'db-front-fly'], ['bb-bench', 'bb-incline'], ['smith-bench', 'smith-incline'],
   ['smith-squat', 'smith-squat-angled'], ['crunch-mat', 'crunch-decline']];
 
-test('вісім вправ у меню, програмі й на карті м’язів, кожна зі своєю ілюстрацією', () => {
+test('нові вправи в меню, програмі й на карті м’язів, кожна зі своєю ілюстрацією', () => {
   const menu = menuEquipment(catalog).map(item => item.equipment);
   const options = programOptions(catalog);
   for (const [slug, group, muscles] of [
+    ['db-front-fly', 'dumbbells', ['chest', 'shoulders']],
     ['smith-squat', 'legs', ['glutes', 'quads']], ['smith-squat-angled', 'legs', ['glutes', 'quads']],
     ['smith-bench', 'chest', ['chest']], ['smith-incline', 'chest', ['chest']],
     ['crunch-mat', 'abs', ['core']], ['crunch-decline', 'abs', ['core']],
@@ -39,6 +40,7 @@ test('вісім вправ у меню, програмі й на карті м�
 
 test('пошук за звичними назвами і різними відмінками знаходить потрібний варіант', () => {
   for (const [query, slug] of [
+    ['гантелями нижнім хватом', 'db-front-fly'], ['підйом двома руками', 'db-front-fly'],
     ['присід в сміті рівному', 'smith-squat'], ['присід Сміт під нахилом', 'smith-squat-angled'],
     ['Сміт горизонтальн', 'smith-bench'], ['сміт жим наклонна лавка', 'smith-incline'],
     ['жим штанги від груді похила лава', 'bb-incline'], ['прес на підлозі на коврику', 'crunch-mat'],
@@ -61,6 +63,17 @@ test('перемикачі працюють в обидва боки, не ве�
     assert.deepEqual(exerciseTabs([own, b], own).map(tab => tab.id), [a.id + '-a', 'own']);
   }
   assert.deepEqual(exerciseTabs(catalog, machine('15')).map(tab => tab.id), ['eq-15-a', 'eq-15-b']);
+});
+
+test('підйом зі зведенням — обидві гантелі одночасно, вага окремо для кожної руки', () => {
+  const eq = machine('db-front-fly');
+  const id = 'eq-db-front-fly-a';
+  assert.deepEqual(exerciseTabs(catalog, eq).map(t => t.name), ['По черзі', 'Зі зведенням']);
+  assert.match(noAdjustmentsText(eq, id), /долонями догори.*одночасно/);
+  const mode = exerciseWeightMode(eq, id);
+  assert.equal(mode, 'perHand');
+  const { set } = validateSet(mode, { reps: 12, left: '2,5', right: '3' }, { step: weightStep(eq) });
+  assert.equal(formatSetLine(eq, id, set), '12 × Л 2,5 / П 3 кг');
 });
 
 test('Сміт і диск — одна вага з кроком 2,5 кг, хват на обох жимах зберігається в підході', () => {

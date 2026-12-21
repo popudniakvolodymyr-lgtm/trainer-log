@@ -35,6 +35,7 @@ const SITE = {
 const DISCS = [14, 21, 22];
 const DUMBBELLS = [
   'Біцепс стоячи', 'Біцепс сидячи на лаві', 'Молотки', 'Махи в сторони', 'Підйом перед собою',
+  'Підйом гантелей зі зведенням',
   'Жим гантелей лежачи', 'Розведення гантелей лежачи', 'Жим гантелей сидячи', 'Тяга гантелі в нахилі',
   'Розгинання з-за голови', 'Випади з гантелями', 'Присідання з гантеллю',
 ];
@@ -62,8 +63,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з шість�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar', 'mag-narrow']);
 });
 
-test('CATALOG_VERSION — 10, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 10);
+test('CATALOG_VERSION — 11, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 11);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -251,7 +252,7 @@ test('кожен тренажер залу і кожна вправа з ган�
   assert.notEqual(m['eq-21'].schemeId, m['eq-22'].schemeId);
 });
 
-test('«Гантелі» — 12 окремих пунктів, вага на кожну руку, без регулювань', () => {
+test('«Гантелі» — 13 окремих пунктів, вага на кожну руку, без регулювань', () => {
   const db = seedEquipment().filter((e) => e.group === 'dumbbells');
   assert.deepEqual(db.map((e) => e.name), DUMBBELLS);
   for (const e of db) {

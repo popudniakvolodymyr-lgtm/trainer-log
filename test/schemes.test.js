@@ -343,7 +343,7 @@ test('значок у меню: силует art({mini:true}), власні ре
   assert.ok(icon.includes('id="machine-mini-eq-t-a"'));
   assert.ok(!icon.includes('data-marker'), 'у значку без міток');
   const db = seedEquipment().filter((e) => e.group === 'dumbbells');
-  assert.equal(db.length, 12);
+  assert.equal(db.length, 13);
   for (const eq of db) {
     const icon = equipmentIcon(eq);
     const src = 'images/schemes/' + eq.schemeId + '.webp';

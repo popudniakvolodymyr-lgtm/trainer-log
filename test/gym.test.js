@@ -12,6 +12,11 @@ test('пошук за словами відкриває конкретну вп�
   const ids = q => searchExercises(eq, q).map(x => x.ex?.id || (x.eq.exercises.length === 1 ? x.eq.exercises[0].id : x.eq.id));
   assert.ok(ids('жим лежачи').includes('eq-bb-bench-a'));
   assert.ok(ids('жим лежачи').includes('eq-db-press-a'));
+  // Пошук за частиною слова також знаходить «розведення» лежачи.
+  assert.equal(ids('зведення гантелей')[0], 'eq-db-front-fly-a');
+  assert.deepEqual(ids('зі зведенням'), ['eq-db-front-fly-a']);
+  assert.deepEqual(ids('долонями догори'), ['eq-db-front-fly-a']);
+  assert.deepEqual(ids('гантелі підйом перед собою'), ['eq-db-front-a', 'eq-db-front-fly-a']);
   assert.deepEqual(ids('Кросовер каната'), ['eq-crossover-c']);
   assert.deepEqual(ids('Відведення рук назад'), ['eq-03-b']);
   assert.deepEqual(ids('  '), []);

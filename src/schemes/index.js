@@ -61,6 +61,9 @@ export const NO_ADJ_CARDIO_TEXT = 'Регулювань немає';
 
 /** Підпис під схемою вправи без регулювань. */
 export function noAdjustmentsText(equipment, exerciseId) {
+  if (exerciseId === 'eq-db-front-fly-a') {
+    return 'Стоячи, долонями догори. Обидві гантелі піднімаються одночасно й зближуються вгорі.';
+  }
   const mode = exerciseWeightMode(equipment, exerciseId);
   if (repsOnly(exerciseId)) return 'Запишіть кількість повторень';
   if (mode === 'bodyweight') return 'Вкажіть повторення й за бажанням додаткову вагу';

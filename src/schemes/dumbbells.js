@@ -1,4 +1,4 @@
-// Збірка 3D-схем для «Гантелі» (12 вправ) у єдиному студійному стилі ¾ (3D-двигун з legs.js).
+// Збірка 3D-схем для «Гантелі» у єдиному студійному стилі ¾ (3D-двигун з legs.js).
 // Повне зображення й мініатюра використовують спільний рендер.
 
 import {
@@ -157,6 +157,21 @@ const BUILD = {
     },
   },
 
+  // Одночасний підйом зі зведенням. Угорі гантелі поруч, хват знизу.
+  'db-front-fly': {
+    name: 'Підйом гантелей зі зведенням',
+    view: [-38, 10],
+    build(S) {
+      const hand = [52, 158, 12];
+      person(S, {
+        pelvis: [0, 96, 0], neck: [0, 148, 0], face: [1, 0, 0],
+        leg: standLegs(12),
+        arm: { hand, elbow: [0, -1, 0.2] },
+      });
+      for (const side of [-1, 1]) dumbbell(S, [hand[0], hand[1], side * hand[2]], [0, 0, 1], { k: 0.85 });
+    },
+  },
+
   // 6. Жим гантелей лежачи
   'db-press': {
     name: 'Жим гантелей лежачи',
@@ -291,6 +306,7 @@ const DB_IMAGES = {
   'db-lateral': 'images/schemes/db-lateral.webp',
   'db-hammer': 'images/schemes/db-hammer.webp',
   'db-front': 'images/schemes/db-front.webp',
+  'db-front-fly': 'images/schemes/db-front-fly.webp',
   'db-press': 'images/schemes/db-press.webp',
   'db-fly': 'images/schemes/db-fly.webp',
   'db-seated-press': 'images/schemes/db-seated-press.webp',

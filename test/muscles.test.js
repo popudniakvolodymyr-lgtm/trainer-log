@@ -21,6 +21,8 @@ test('карта охоплює всі силові вправи, включно
   assert.deepEqual(seen, new Set(Object.keys(MUSCLES)));
   assert.deepEqual(groupsFor('eq-03-b'), ['shoulders']);
   assert.deepEqual(groupsFor('eq-crossover-e'), ['biceps']);
+  assert.deepEqual(groupsFor('eq-db-front-a'), ['shoulders']);
+  assert.deepEqual(groupsFor('eq-db-front-fly-a'), ['chest', 'shoulders']);
   assert.deepEqual(groupsFor('eq-bb-hip-thrust-a'), ['glutes']);
 });
 

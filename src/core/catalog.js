@@ -35,7 +35,8 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 //     у набір ручок додано вузьку MAG-ручку (mag-narrow).
 // 9 — у «Штангу» додано «Тяга штанги до підборіддя» (eq-bb-upright-row); решта — без змін.
 // 10 — чотири вправи у Сміті, два варіанти преса, підйом диска й гіперекстензія.
-export const CATALOG_VERSION = 10;
+// 11 — підйом обох гантелей зі зведенням має власну історію.
+export const CATALOG_VERSION = 11;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -217,17 +218,20 @@ const BARBELL = [
 ];
 
 // Окремі id зберігають незалежні історії, налаштування хвату й місця у програмі.
+// Перелік версії 10 спільний зі знімком для міграції. Наступні вправи додаємо окремо.
 // [назва схеми, назва вправи, розділ, тип ваги, регулювання?]
-const STRENGTH = [
+const strengthV10 = (version, grips) => [
   ['smith-squat', 'Присідання у вертикальному Сміті', 'legs', 'single'],
   ['smith-squat-angled', 'Присідання у похилому Сміті', 'legs', 'single'],
-  ['smith-bench', 'Жим у Сміті на горизонтальній лаві', 'chest', 'single', barbellGrips],
-  ['smith-incline', 'Жим у Сміті на похилій лаві', 'chest', 'single', barbellGrips],
+  ['smith-bench', 'Жим у Сміті на горизонтальній лаві', 'chest', 'single', grips],
+  ['smith-incline', 'Жим у Сміті на похилій лаві', 'chest', 'single', grips],
   ['crunch-mat', 'Прес на килимку', 'abs', 'bodyweight'],
   ['crunch-decline', 'Прес на похилій лаві', 'abs', 'bodyweight'],
   ['plate-front', 'Підйом диска перед собою на прямих руках', 'shoulders', 'single'],
   ['hyperextension', 'Гіперекстензія', 'back', 'bodyweight'],
-];
+].map(([slug, name, group, mode, adjustment]) =>
+  extra(`eq-${slug}`, name, group, mode, [name], slug, version,
+    adjustment ? [adjustment()] : [], mode === 'single' ? 2.5 : null));
 
 // «Гантелі» — кожна вправа окремим пунктом, вага на кожну руку (П8).
 // [слово для id `eq-db-<слово>` і schemeId `db-<слово>`, назва]
@@ -237,6 +241,7 @@ const DUMBBELLS = [
   ['hammer', 'Молотки'],
   ['lateral', 'Махи в сторони'],
   ['front', 'Підйом перед собою'],
+  ['front-fly', 'Підйом гантелей зі зведенням'],
   ['press', 'Жим гантелей лежачи'],
   ['fly', 'Розведення гантелей лежачи'],
   ['seated-press', 'Жим гантелей сидячи'],
@@ -284,10 +289,7 @@ export function seedEquipment() {
   });
   list.push(crossover());
   list.push(extra('eq-calf-seated', 'Підйом на носки сидячи (ікри)', 'legs', 'single', ['Підйом на носки сидячи'], 'seated-calf', CATALOG_VERSION, [], 2.5));
-  for (const [slug, name, group, mode, adjustment] of STRENGTH) {
-    list.push(extra(`eq-${slug}`, name, group, mode, [name], slug, CATALOG_VERSION,
-      adjustment ? [adjustment()] : [], mode === 'single' ? 2.5 : null));
-  }
+  list.push(...strengthV10(CATALOG_VERSION, barbellGrips));
   for (const [slug, name] of DUMBBELLS) {
     list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, CATALOG_VERSION));
   }
@@ -307,6 +309,7 @@ export function seedEquipment() {
 // Розмовні назви для пошуку. Нічого з цього не додаємо до файлу обміну.
 const INCLINE = 'похила нахил під нахилом наклонна наклонній лава лавка лавці лавкі';
 const ALIASES = {
+  'eq-db-front-fly': 'махи з гантелями перед собою стоячи двома руками одночасно долонями догори знизу вгору нижнім хватом',
   'eq-smith-squat': 'присід в сміті рівний рівному прямий smith',
   'eq-smith-squat-angled': 'присід в сміті під нахилом похилий нахилений наклонний smith',
   'eq-smith-bench': 'жим в сміті від грудей груді лежачи горизонтальна рівна рівній лава лавка лавці smith',
@@ -324,6 +327,7 @@ export const repsOnly = exerciseId => exerciseId === 'eq-crunch-mat-a';
 
 const BENCH_TABS = ['Рівна лава', 'Похила лава'];
 const VARIANTS = [
+  [['eq-db-front', 'eq-db-front-fly'], ['По черзі', 'Зі зведенням']],
   [['eq-bb-bench', 'eq-bb-incline'], BENCH_TABS],
   [['eq-smith-bench', 'eq-smith-incline'], BENCH_TABS],
   [['eq-smith-squat', 'eq-smith-squat-angled'], ['Рівний Сміт', 'Похилий Сміт']],
@@ -478,10 +482,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV7 = byIdMap(seedV7());
   const seedsV8 = byIdMap(seedV8());
   const seedsV9 = byIdMap(seedV9());
+  const seedsV10 = byIdMap(seedV10());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 9) return seedsV9;
+    if (v >= 10) return seedsV10;
+    if (v === 9) return seedsV9;
     if (v === 8) return seedsV8;
     if (v === 7) return seedsV7;
     if (v === 6) return seedsV6;
@@ -595,6 +601,13 @@ function seedV9() {
   const name = 'Тяга штанги до підборіддя';
   const row = extra('eq-bb-upright-row', name, 'barbell', 'single', [name], 'bb-upright-row', 9, [], 2.5);
   list.splice(list.findIndex(e => e.id === 'eq-bb-row') + 1, 0, row);
+  return list;
+}
+
+// Версія 10 — після ікр додали вісім вправ. У жимів у Сміті той самий хват, що в жимів версії 5.
+function seedV10() {
+  const list = seedV9().map(e => ({ ...e, catalogVersion: 10 }));
+  list.splice(list.findIndex(e => e.id === 'eq-calf-seated') + 1, 0, ...strengthV10(10, V5_BARBELL_GRIPS));
   return list;
 }
 

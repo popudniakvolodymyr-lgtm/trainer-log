@@ -685,7 +685,8 @@ test('v7 → v8: №2 «Жим у тренажері» стає single (крок
 
 const NEW10 = ['eq-smith-squat', 'eq-smith-squat-angled', 'eq-smith-bench', 'eq-smith-incline',
   'eq-crunch-mat', 'eq-crunch-decline', 'eq-plate-front', 'eq-hyperextension'];
-const V9 = () => seedEquipment().filter(e => !NEW10.includes(e.id)).map(e => ({ ...e, catalogVersion: 9 }));
+const V10 = () => seedEquipment().filter(e => e.id !== 'eq-db-front-fly').map(e => ({ ...e, catalogVersion: 10 }));
+const V9 = () => V10().filter(e => !NEW10.includes(e.id)).map(e => ({ ...e, catalogVersion: 9 }));
 const V8 = () => V9()
   .filter((e) => e.id !== 'eq-bb-upright-row')
   .map((e) => ({ ...e, catalogVersion: 8 }));
@@ -733,17 +734,17 @@ test('з v8: записи клієнтів на вправах зі штанго
   assert.ok(!merged.get('eq-bb-row').retired && !merged.get('eq-bb-row').deleted);
 });
 
-test('v9 → v10: додається рівно вісім вправ, похилий жим штанги не дублюється', () => {
+test('з v9: додаються вісім вправ v10 та підйом зі зведенням, похилий жим штанги не дублюється', () => {
   const v9 = V9();
   const existing = new Set(v9.map(e => e.id));
   const { changed, byId } = apply(v9);
-  assert.deepEqual(changed.filter(e => !existing.has(e.id)).map(e => e.id).sort(), [...NEW10].sort());
+  assert.deepEqual(changed.filter(e => !existing.has(e.id)).map(e => e.id).sort(), [...NEW10, 'eq-db-front-fly'].sort());
   assert.deepEqual(byId, SEED);
   assert.equal(Object.values(byId).filter(e => e.schemeId === 'bb-incline').length, 1);
   assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), []);
 });
 
-test('v9 → v10: зберігаються назви, приховані вправи, хват, записи й налаштування', () => {
+test('з v9: зберігаються назви, приховані вправи, хват, записи й налаштування', () => {
   const v9 = V9();
   const press = v9.find(e => e.id === 'eq-bb-incline');
   press.name = 'Мій похилий жим';
@@ -764,4 +765,31 @@ test('v9 → v10: зберігаються назви, приховані впр
   for (const old of v9) assert.deepEqual(byId[old.id], { ...old, catalogVersion: CATALOG_VERSION });
   for (const id of NEW10) assert.deepEqual(byId[id], SEED[id]);
   assert.deepEqual(upgradeEquipment(Object.values(byId), data), []);
+});
+
+test('v10 → v11: підйом зі зведенням додається рівно раз, решта каталогу не змінюється', () => {
+  const v10 = V10();
+  const { byId } = apply(v10);
+  assert.equal(Object.keys(byId).length, v10.length + 1);
+  for (const eq of v10) assert.deepEqual(byId[eq.id], { ...eq, catalogVersion: CATALOG_VERSION }, eq.id);
+  const added = byId['eq-db-front-fly'];
+  assert.deepEqual(added.exercises, [{ id: 'eq-db-front-fly-a', name: 'Підйом гантелей зі зведенням' }]);
+  assert.equal(added.schemeId, 'db-front-fly');
+  assert.equal(added.weightMode, 'perHand');
+  assert.equal(added.step, undefined);
+  assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), []);
+});
+
+test('v10 → v11: старий підйом з історією та правками тренера лишається окремо', () => {
+  const old = V10();
+  const front = old.find(e => e.id === 'eq-db-front');
+  Object.assign(front, { name: 'Махи по черзі', hidden: true, updatedAt: 123 });
+  front.exercises[0].name = 'По одній руці';
+  const session = { id: 's1', clientId: 'c1', date: '2026-12-20', equipmentId: front.id,
+    exerciseId: 'eq-db-front-a', sets: [{ reps: 10, left: 5, right: 5 }], updatedAt: 125 };
+  const { byId } = apply(old, { sessions: [session], settings: [] });
+  assert.deepEqual(byId[session.equipmentId], { ...front, catalogVersion: CATALOG_VERSION });
+  assert.equal(byId[session.equipmentId].exercises[0].id, session.exerciseId);
+  assert.ok(!byId['eq-db-front-fly'].hidden);
+  assert.deepEqual(byId['eq-db-front-fly'], SEED['eq-db-front-fly']);
 });
