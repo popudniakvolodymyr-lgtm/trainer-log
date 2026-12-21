@@ -17,6 +17,7 @@ const img = (mini, href, label, markers = {}) => ({
 });
 import { handleArt } from './handles.js';
 import { DUMBBELLS } from './dumbbells.js';
+import { gripPicker } from './barbell.js';
 
 // --- спільні 2D-хелпери для PICKERS ---
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -1758,8 +1759,24 @@ const crossoverModule = artModule({
   },
 });
 
+// Мітка на грифі, висота якої залежить від нахилу лави. Вибір хвату такий самий, як у штанги.
+function studioExercise(id, label, grip = null) {
+  return artModule({
+    id,
+    ADJUSTMENTS: grip ? ['grip'] : [],
+    PICKERS: grip ? { grip: gripPicker } : {},
+    build: (_, mini) => img(mini, `images/schemes/${id}.webp`, label, grip ? { grip } : {}),
+  });
+}
+
 export const SCHEMES = [
   plateChestPress, lateralRaise, plateShoulderPress, abStation, assistedDip, assistedPullup,
   tricepsPress, cableCurl, leverPulldown, leverRow, cablePull, latPulldown, pullupBar, crossoverModule,
+  studioExercise('smith-bench', 'Жим у Сміті на горизонтальній лаві', { x: 216, y: 103 }),
+  studioExercise('smith-incline', 'Жим у Сміті на похилій лаві', { x: 216, y: 90 }),
+  studioExercise('crunch-mat', 'Скручування на килимку на підлозі'),
+  studioExercise('crunch-decline', 'Скручування на похилій лаві'),
+  studioExercise('plate-front', 'Підйом диска перед собою на прямих руках'),
+  studioExercise('hyperextension', 'Гіперекстензія на похилій лаві'),
   ...DUMBBELLS,
 ];

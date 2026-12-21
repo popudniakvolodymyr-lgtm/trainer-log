@@ -319,7 +319,7 @@ const GRIP_HOW = {
 };
 
 /** PICKER «Хват» жиму лежачи: три картки одна під одною — гриф угорі, плечі й руки до грифа на своїй ширині. */
-function gripPicker(value, adj) {
+export function gripPicker(value, adj) {
   const opts = (adj.options || []).filter((o) => !o.deleted);
   const cardH = 84;
   const gap = 8;

@@ -23,6 +23,8 @@ const LEG_MACHINES = {
   'eq-09': ['hip-abduction', []],
   'eq-10': ['leg-extension', ['roller', 'tilt', 'backrest']],
   'eq-calf-seated': ['seated-calf', []],
+  'eq-smith-squat': ['smith-squat', []],
+  'eq-smith-squat-angled': ['smith-squat-angled', []],
 };
 
 // Кількість відкритих і закритих тегів збігається (SVG — це XML).
@@ -69,7 +71,7 @@ function checkArt(svg, schemeId, mini, what) {
 test('збірка legs.js: рівно по одному модулю на кожен тренажер ніг з каталогу', () => {
   assert.deepEqual(LEGS.map((m) => m.id).sort(), Object.values(LEG_MACHINES).map(([s]) => s).sort());
   const legsInCatalog = catalog.filter((e) => e.group === 'legs' && e.schemeId);
-  assert.equal(legsInCatalog.length, 8);
+  assert.equal(legsInCatalog.length, 10);
   for (const eq of legsInCatalog) assert.ok(mod(eq.schemeId), `немає схеми ${eq.schemeId}`);
 });
 

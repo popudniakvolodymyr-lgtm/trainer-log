@@ -5,9 +5,10 @@ export function searchExercises(equipment, query) {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return equipment.flatMap(eq => {
-    if (words.every(word => matchesSearch(eq, word))) return [{ eq }];
-    const hits = (eq.exercises || []).filter(ex => !ex.deleted && words.every(word =>
-      ex.name.toLowerCase().includes(word) || matchesSearch(eq, word)));
+    const remaining = words.filter(word => !matchesSearch(eq, word));
+    if (!remaining.length) return [{ eq }];
+    const hits = (eq.exercises || []).filter(ex => !ex.deleted && remaining.every(word =>
+      ex.name.toLowerCase().includes(word)));
     return hits.map(ex => ({ eq, ex }));
   });
 }

@@ -81,7 +81,7 @@ function segmented(label, options, value, onChange) {
  * правка — смайлик цього підходу; повторний натиск знімає; після «Зберегти й додати ще» — знову без вибору.
  */
 export function openSetForm({
-  weightMode, step = null, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
+  weightMode, step = null, repsOnly = false, initial: given = null, title, onSave, onDelete = null, allowAgain = false,
   date: givenDate = null, initialFor = null, deleteText = 'Видалити цей підхід?',
   clientName, contextFor, creditFor = null, line, comparisonFor = null, choices = [], chosen: givenChosen = null, chosenFor = null, adjustments = null,
 }) {
@@ -103,7 +103,10 @@ export function openSetForm({
     return g;
   };
   let initial = prepare(given);
-  const fields = (SET_FIELDS[mode] || []).map((f) => (step && STEPPED.has(f.key) ? { ...f, step, snap: true } : f));
+  // На килимку потрібні лише повторення. Не ховаємо вже записану вагу при редагуванні.
+  const fields = (SET_FIELDS[mode] || [])
+    .filter(f => f.key !== 'extra' || !repsOnly || (!isNew && given?.extra != null))
+    .map(f => step && STEPPED.has(f.key) ? { ...f, step, snap: true } : f);
 
   // «Дві ноги» (leg = null) | «Одна нога» + сторона.
   let leg = initial && (initial.leg === 'left' || initial.leg === 'right') ? initial.leg : null;

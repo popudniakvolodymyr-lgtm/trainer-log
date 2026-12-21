@@ -34,7 +34,8 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 8 — №2 «Жим у тренажері» переведено на загальну вагу в сумі за обидві руки (single, крок 2,5 кг);
 //     у набір ручок додано вузьку MAG-ручку (mag-narrow).
 // 9 — у «Штангу» додано «Тяга штанги до підборіддя» (eq-bb-upright-row); решта — без змін.
-export const CATALOG_VERSION = 9;
+// 10 — чотири вправи у Сміті, два варіанти преса, підйом диска й гіперекстензія.
+export const CATALOG_VERSION = 10;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -215,6 +216,19 @@ const BARBELL = [
   ['hip-thrust', 'Ягідний міст зі штангою'],
 ];
 
+// Окремі id зберігають незалежні історії, налаштування хвату й місця у програмі.
+// [назва схеми, назва вправи, розділ, тип ваги, регулювання?]
+const STRENGTH = [
+  ['smith-squat', 'Присідання у вертикальному Сміті', 'legs', 'single'],
+  ['smith-squat-angled', 'Присідання у похилому Сміті', 'legs', 'single'],
+  ['smith-bench', 'Жим у Сміті на горизонтальній лаві', 'chest', 'single', barbellGrips],
+  ['smith-incline', 'Жим у Сміті на похилій лаві', 'chest', 'single', barbellGrips],
+  ['crunch-mat', 'Прес на килимку', 'abs', 'bodyweight'],
+  ['crunch-decline', 'Прес на похилій лаві', 'abs', 'bodyweight'],
+  ['plate-front', 'Підйом диска перед собою на прямих руках', 'shoulders', 'single'],
+  ['hyperextension', 'Гіперекстензія', 'back', 'bodyweight'],
+];
+
 // «Гантелі» — кожна вправа окремим пунктом, вага на кожну руку (П8).
 // [слово для id `eq-db-<слово>` і schemeId `db-<слово>`, назва]
 const DUMBBELLS = [
@@ -270,6 +284,10 @@ export function seedEquipment() {
   });
   list.push(crossover());
   list.push(extra('eq-calf-seated', 'Підйом на носки сидячи (ікри)', 'legs', 'single', ['Підйом на носки сидячи'], 'seated-calf', CATALOG_VERSION, [], 2.5));
+  for (const [slug, name, group, mode, adjustment] of STRENGTH) {
+    list.push(extra(`eq-${slug}`, name, group, mode, [name], slug, CATALOG_VERSION,
+      adjustment ? [adjustment()] : [], mode === 'single' ? 2.5 : null));
+  }
   for (const [slug, name] of DUMBBELLS) {
     list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, CATALOG_VERSION));
   }
@@ -286,6 +304,50 @@ export function seedEquipment() {
 
 // --- меню картки клієнта ----------------------------------------------------------
 
+// Розмовні назви для пошуку. Нічого з цього не додаємо до файлу обміну.
+const INCLINE = 'похила нахил під нахилом наклонна наклонній лава лавка лавці лавкі';
+const ALIASES = {
+  'eq-smith-squat': 'присід в сміті рівний рівному прямий smith',
+  'eq-smith-squat-angled': 'присід в сміті під нахилом похилий нахилений наклонний smith',
+  'eq-smith-bench': 'жим в сміті від грудей груді лежачи горизонтальна рівна рівній лава лавка лавці smith',
+  'eq-smith-incline': 'жим в сміті від грудей груді лежачи smith ' + INCLINE,
+  'eq-bb-bench': 'жим штанги від грудей груді горизонтальна горизонтальній рівна рівній лава лавка лавці лаві',
+  'eq-bb-incline': 'жим штанги від грудей груді лежачи ' + INCLINE,
+  'eq-crunch-mat': 'скручування підлога на підлозі килимок коврик коврику',
+  'eq-crunch-decline': 'скручування ' + INCLINE,
+  'eq-plate-front': 'піднімання бліна блін млинець витягнутих витянутих руках',
+  'eq-hyperextension': 'гіперекстензії розгинання спини hyperextension',
+};
+
+/** Вправа з власною вагою, в якій записують лише повторення. */
+export const repsOnly = exerciseId => exerciseId === 'eq-crunch-mat-a';
+
+const BENCH_TABS = ['Рівна лава', 'Похила лава'];
+const VARIANTS = [
+  [['eq-bb-bench', 'eq-bb-incline'], BENCH_TABS],
+  [['eq-smith-bench', 'eq-smith-incline'], BENCH_TABS],
+  [['eq-smith-squat', 'eq-smith-squat-angled'], ['Рівний Сміт', 'Похилий Сміт']],
+  [['eq-crunch-mat', 'eq-crunch-decline'], ['На килимку', 'На похилій лаві']],
+];
+
+/** Короткі переходи між варіантами. Не підмінюємо власні вкладки й не відкриваємо сховані вправи. */
+export function exerciseTabs(catalog, equipment) {
+  const own = eq => eq.exercises.filter(ex => !ex.deleted);
+  const tabs = own(equipment).map(ex => ({ id: ex.id, name: ex.name, equipmentId: equipment.id }));
+  const pair = VARIANTS.find(([ids]) => ids.includes(equipment.id));
+  if (!pair || tabs.length !== 1) return tabs;
+  const [ids, labels] = pair;
+  const variants = [];
+  for (const [i, id] of ids.entries()) {
+    const eq = catalog.find(e => e.id === id);
+    if (!eq || eq.deleted || isOffMenu(eq)) return tabs;
+    const exercises = own(eq);
+    if (exercises.length !== 1 || exercises[0].id !== id + '-a') return tabs;
+    variants.push({ id: exercises[0].id, equipmentId: id, name: labels[i] });
+  }
+  return variants;
+}
+
 /**
  * Пошук тренажера (картка клієнта, «Тренажери» тренера): назва, назва з сайту і назва групи,
  * без різниці регістру — «штанг» знаходить увесь розділ «Штанга», «крос» — «Кросовер».
@@ -294,7 +356,8 @@ export function matchesSearch(eq, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
   if (!eq) return false;
-  return `${eq.name || ''} ${eq.siteName || ''} ${GROUPS[eq.group] || ''}`.toLowerCase().includes(q);
+  const text = [eq.name, eq.siteName, GROUPS[eq.group], ALIASES[eq.id]].join(' ').toLowerCase();
+  return q.split(/\s+/).every(word => text.includes(word));
 }
 
 /**
@@ -414,10 +477,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV6 = byIdMap(seedV6());
   const seedsV7 = byIdMap(seedV7());
   const seedsV8 = byIdMap(seedV8());
+  const seedsV9 = byIdMap(seedV9());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 8) return seedsV8;
+    if (v >= 9) return seedsV9;
+    if (v === 8) return seedsV8;
     if (v === 7) return seedsV7;
     if (v === 6) return seedsV6;
     if (v === 5) return seedsV5;
@@ -509,7 +574,7 @@ function seedV7() {
 
 // --- каталог версії 8: база для оновлення 8 → 9 ----------------------------------------
 // Не міняти: те, що засівала версія 8, — версія 7 + №2 на загальній вазі (single, крок 2,5 кг)
-// і вузька MAG-ручка в кожному наборі ручок. Наступна версія каталогу — зафіксуй тут копію версії 9.
+// і вузька MAG-ручка в кожному наборі ручок.
 function seedV8() {
   return seedV7().map((e) => {
     const out = { ...e, catalogVersion: 8 };
@@ -522,6 +587,15 @@ function seedV8() {
       : a));
     return out;
   });
+}
+
+// Версія 9 — версія 8 + «Тяга штанги до підборіддя» після тяги в нахилі.
+function seedV9() {
+  const list = seedV8().map(e => ({ ...e, catalogVersion: 9 }));
+  const name = 'Тяга штанги до підборіддя';
+  const row = extra('eq-bb-upright-row', name, 'barbell', 'single', [name], 'bb-upright-row', 9, [], 2.5);
+  list.splice(list.findIndex(e => e.id === 'eq-bb-row') + 1, 0, row);
+  return list;
 }
 
 // --- каталог версії 5: база для оновлення 5 → 6 ----------------------------------------

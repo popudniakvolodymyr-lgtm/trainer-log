@@ -1,5 +1,6 @@
 import { h, sheet, toast, confirmDialog } from './dom.js';
 import { today, formatNumber } from '../core/model.js';
+import { matchesSearch } from '../core/catalog.js';
 import { programFor, weekday, planProgress, programOptions, validProgram } from '../core/program.js';
 
 const replacementUnit = n => {
@@ -154,8 +155,7 @@ export function programButton(ctx, client, sessions, equipment) {
       panel.el.scrollTop = 0;
     }
     function matches(choices, query) {
-      const words = query.trim().toLowerCase().split(/\s+/);
-      return choices.filter(o => words.every(w => o.name.toLowerCase().includes(w)));
+      return choices.filter(o => matchesSearch({ id: o.equipmentId, name: o.name }, query));
     }
     function addSeveral() {
       const chosen = [];

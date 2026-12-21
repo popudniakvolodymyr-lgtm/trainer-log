@@ -18,6 +18,7 @@ import { planProgress, substitutionOptions } from '../core/program.js';
 import { analyse } from '../core/stats.js';
 import { exerciseTools, favoriteStar } from './gym.js';
 import { profileOf } from '../core/gym.js';
+import { exerciseTabs, repsOnly } from '../core/catalog.js';
 import { restAfterSet } from './clock.js';
 import {
   listSessions, lastSet, addSet, updateSet, deleteSet, settingValues,
@@ -79,7 +80,7 @@ function notFound(container, ctx, text) {
  * Великий перемикач вправ (лише якщо їх кілька). Вкладка замінює поточний крок історії
  * (history.replaceState), а не додає новий: «назад» з будь-якої вкладки — у меню картки (Q5).
  */
-function exerciseSwitcher(clientId, equipment, exercises, current, rerender, date = null) {
+function exerciseSwitcher(clientId, exercises, current, rerender, date = null) {
   if (exercises.length < 2) return null;
   const switchTo = (e, href, same) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -91,7 +92,7 @@ function exerciseSwitcher(clientId, equipment, exercises, current, rerender, dat
   // Більше трьох вправ (кросовер — шість) — сіткою по дві, щоб назви не вилазили за екран.
   return h('nav', { class: `ex-switch${exercises.length > 3 ? ' ex-switch-many' : ''}`, role: 'tablist', 'aria-label': 'Вправа' },
     exercises.map((ex) => {
-      const href = exHref(clientId, equipment.id, ex.id, date);
+      const href = exHref(clientId, ex.equipmentId, ex.id, date);
       return h('a', {
         class: `ex-tab${ex.id === current.id ? ' is-active' : ''}`,
         role: 'tab', 'aria-selected': ex.id === current.id ? 'true' : 'false',
@@ -150,7 +151,7 @@ export async function renderExercise(container, ctx) {
   // --- запис і правка ---
   const common = { clientId: client.id, equipmentId: equipment.id, exerciseId: exercise.id };
 
-  const step = weightStep(equipment);
+  const setFields = { weightMode, step: weightStep(equipment), repsOnly: repsOnly(exercise.id) };
   const todayStr = today();
   const logDate = params.date && params.date <= todayStr ? params.date : todayStr;
   // Свіжий список сесій на момент збереження: «Зберегти й додати ще» підставляє щойно записане.
@@ -192,8 +193,7 @@ export async function renderExercise(container, ctx) {
       opening = false;
     }
     openSetForm({
-      weightMode,
-      step,
+      ...setFields,
       title: exercise.name,
       clientName: client.name,
       line,
@@ -244,8 +244,7 @@ export async function renderExercise(container, ctx) {
   const edit = (session, index) => {
     const y = window.scrollY;
     openSetForm({
-      weightMode,
-      step,
+      ...setFields,
       title: exercise.name,
       clientName: client.name,
       line,
@@ -308,7 +307,7 @@ export async function renderExercise(container, ctx) {
       showSub || singleName || role === 'trainer'
         ? h('p', { class: 'muted ex-sub' }, [showSub, singleName, role === 'trainer' ? client.name : null].filter(Boolean).join(' · '))
         : null),
-    exerciseSwitcher(client.id, equipment, exercises, exercise, rerender, params.date || null),
+    exerciseSwitcher(client.id, exerciseTabs(catalog, equipment), exercise, rerender, params.date || null),
     replacing ? h('p', { class: 'plan-hint' }, 'Заміна · ' + names.get(replacing.target.exerciseId)
       + '. Підтвердьте зарахування у формі підходу.') : null,
     planned && logDate === todayStr ? h('p', { class: 'plan-hint' }, 'План · ' + prescription(planned)) : null,

@@ -77,14 +77,14 @@ export function analyse(sessions, equipment, end) {
       } else {
         if (kg > 0) mark('weight', kg);
         if (mode === 'bodyweight' && !kg) {
-          mark('pullups', set.reps);
+          mark(s.exerciseId === 'eq-bar-a' ? 'pullups' : 'bodyweight', set.reps);
           metric = set.reps;
         } else {
           const loadKey = mode === 'perHand' && isLegacyHandsSet(set) ? [set.left, set.right] : kg;
           mark('reps', set.reps, loadKey);
         }
       }
-      // Для графіка підтягувань беремо тільки власну вагу, гравітрон порівнюємо за числом повторень.
+      // Для графіка повторень беремо лише власну вагу, гравітрон порівнюємо за числом повторень.
       const graphKey = assisted(eq.id) ? set.reps : 0;
       if (mode === 'bodyweight' && kg) continue;
       if (metric == null) continue;

@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Додав файл у src/ — допиши його в PRECACHE і підніми CACHE_VERSION.
 
-const CACHE_VERSION = 56;
+const CACHE_VERSION = 57;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -52,6 +52,8 @@ const PRECACHE = [
   'images/schemes/crossover-e.webp',
   'images/schemes/crossover-f.webp',
   'images/schemes/crossover-frame.webp',
+  'images/schemes/crunch-decline.webp',
+  'images/schemes/crunch-mat.webp',
   'images/schemes/db-bench-curl.webp',
   'images/schemes/db-curl.webp',
   'images/schemes/db-fly.webp',
@@ -67,6 +69,7 @@ const PRECACHE = [
   'images/schemes/hack-squat.webp',
   'images/schemes/hip-abduction.webp',
   'images/schemes/hip-adduction.webp',
+  'images/schemes/hyperextension.webp',
   'images/schemes/lat-pulldown.webp',
   'images/schemes/lateral-raise.webp',
   'images/schemes/leg-curl.webp',
@@ -76,9 +79,14 @@ const PRECACHE = [
   'images/schemes/lever-row.webp',
   'images/schemes/low-row.webp',
   'images/schemes/plate-chest-press.webp',
+  'images/schemes/plate-front.webp',
   'images/schemes/plate-shoulder-press.webp',
   'images/schemes/pullup-bar.webp',
   'images/schemes/seated-calf.webp',
+  'images/schemes/smith-bench.webp',
+  'images/schemes/smith-incline.webp',
+  'images/schemes/smith-squat.webp',
+  'images/schemes/smith-squat-angled.webp',
   'images/schemes/triceps-press.webp',
   'src/app.js',
   'src/share.js',

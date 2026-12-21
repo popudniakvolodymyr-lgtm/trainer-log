@@ -1370,4 +1370,8 @@ const seatedCalf = artModule({
 
 export const SCHEMES = [
   legPress, seatedLegPress, hipAdduction, legCurl, hackSquat, hipAbduction, legExtension, seatedCalf,
+  artModule({ id: 'smith-squat', label: 'Присідання у Сміті з вертикальними напрямними',
+    image: 'images/schemes/smith-squat.webp' }),
+  artModule({ id: 'smith-squat-angled', label: 'Присідання у Сміті з похилими напрямними',
+    image: 'images/schemes/smith-squat-angled.webp' }),
 ];

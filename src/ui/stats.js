@@ -24,6 +24,7 @@ export function comparison(sessions, date, sample, line, choose) {
 }
 
 const titles = { weight: 'Вага', reps: 'Повторення з цією вагою', pullups: 'Підтягування',
+  bodyweight: 'Повторення без додаткової ваги',
   assist: 'Найменша противага', volume: 'Обсяг за день' };
 const range = (a, b) => formatDate(a) + ' – ' + formatDate(b);
 
@@ -127,7 +128,7 @@ export function statsView({ clientId, sessions, equipment, todayStr, view, onVie
         row('Показник', 'Зараз', 'Раніше'),
         Object.entries(metrics).map(([k, label]) => row(label, num(c[k]), num(p[k]))),
         h('details', null, h('summary', null, 'Як рахуємо обсяг'),
-          h('p', null, 'Вага × повторення. Для двох сторін додаємо вагу ліворуч і праворуч. На штанзі враховуємо загальну вагу, на турніку лише додаткову. Противага, маса тіла, кардіо й розминка в обсяг не входять.'))),
+          h('p', null, 'Вага × повторення. Для двох сторін додаємо вагу ліворуч і праворуч. На штанзі враховуємо загальну вагу, у вправах із власною вагою лише додаткову. Противага, маса тіла, кардіо й розминка в обсяг не входять.'))),
       h('section', { class: 'card' }, h('h2', null, 'Особисті рекорди'),
         h('small', { class: 'muted' }, 'Перша фіксація — початкова точка. Рекорд зараховуємо за покращення в інший день.'),
         h('details', null, h('summary', null, 'Нові за період · ' + c.records), recordList(data, period.records)),

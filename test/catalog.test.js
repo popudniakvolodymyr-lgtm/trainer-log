@@ -62,8 +62,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з шість�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar', 'mag-narrow']);
 });
 
-test('CATALOG_VERSION — 9, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 9);
+test('CATALOG_VERSION — 10, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 10);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 
@@ -232,7 +232,8 @@ test('регулювання за списком П3/П6: №2, 25, 26, 12, 14, 
 
 test('решта тренажерів — без регулювань', () => {
   const withAdj = [2, 3, 7, 10, 12, 14, 21, 22, 25, 26];
-  const other = ['eq-bar', 'eq-crossover', 'eq-bb-bench', 'eq-bb-incline', 'eq-bb-deadlift'];
+  const other = ['eq-bar', 'eq-crossover', 'eq-bb-bench', 'eq-bb-incline', 'eq-bb-deadlift',
+    'eq-smith-bench', 'eq-smith-incline'];
   for (const eq of seedEquipment()) {
     if (withAdj.includes(eq.siteNo) || other.includes(eq.id)) continue;
     assert.deepEqual(eq.adjustments, [], eq.id);

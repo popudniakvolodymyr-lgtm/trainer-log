@@ -385,11 +385,14 @@ test('реєстр приймає модулі обох контрактів', (
 // F2 (R12, історії 30–31): на кардіо під схемою не пишемо «лише вага».
 import { noAdjustmentsText } from '../src/schemes/index.js';
 
-test('підпис без регулювань: кардіо — «Регулювань немає», решта — «… — лише вага»', () => {
+test('підпис без регулювань відповідає полям кардіо, вправ із власною вагою та тренажерів', () => {
   const cardio = byId['eq-cardio'];
   assert.equal(cardio.weightMode, 'cardio');
   assert.equal(noAdjustmentsText(cardio), 'Регулювань немає');
   assert.ok(!noAdjustmentsText(cardio).includes('лише вага'));
   assert.equal(noAdjustmentsText({ ...byId['eq-01'], adjustments: [] }), 'Регулювань немає — лише вага');
-  assert.equal(noAdjustmentsText({ id: 'x', weightMode: 'bodyweight', adjustments: [] }), 'Регулювань немає — лише вага');
+  assert.match(noAdjustmentsText(byId['eq-crunch-mat'], 'eq-crunch-mat-a'), /кількість повторень/);
+  for (const id of ['eq-crunch-decline', 'eq-hyperextension']) {
+    assert.match(noAdjustmentsText(byId[id], id + '-a'), /за бажанням додаткову вагу/);
+  }
 });

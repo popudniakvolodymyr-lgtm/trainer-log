@@ -1,6 +1,7 @@
 import { clearClientTimers } from './clock.js';
 import { h, sheet, toast, confirmDialog, sheetHistorySettled } from './dom.js';
 import { formatDate, today } from '../core/model.js';
+import { matchesSearch } from '../core/catalog.js';
 import { PRESETS, formatClock } from '../core/timer.js';
 import { favoriteChange, pairExercises, profileOf, rulesOf, summaryForDay, workoutChange } from '../core/gym.js';
 
@@ -76,8 +77,7 @@ function chooseExercises(items, title, selection, save, multiple) {
   const list = h('div', { class: 'gym-options' });
   const finish = async ids => { await save(ids); panel.close(); };
   const render = () => {
-    const q = search.value.trim().toLowerCase();
-    const hits = items.filter(item => item.label.toLowerCase().includes(q));
+    const hits = items.filter(item => matchesSearch({ id: item.equipmentId, name: item.label }, search.value));
     list.replaceChildren(...hits.map(item => {
       if (!multiple) return button(item.label, () => finish([item.id]));
       const box = h('input', { type: 'checkbox', checked: chosen.has(item.id),
@@ -104,7 +104,7 @@ export async function exerciseTools(ctx, { clientId, exerciseId }, mode, stay, p
   const [equipment, undo] = await Promise.all([catalog || store.all('equipment'), store.lastSetChange(clientId, exerciseId)]);
   const choices = equipment.filter(eq => !eq.hidden && !eq.deleted).flatMap(eq =>
     eq.exercises.filter(ex => ex.id !== exerciseId && !ex.deleted).map(ex => ({
-      id: ex.id, label: ex.name === eq.name ? eq.name : eq.name + ' · ' + ex.name,
+      id: ex.id, equipmentId: eq.id, label: ex.name === eq.name ? eq.name : eq.name + ' · ' + ex.name,
       href: '#/client/' + encodeURIComponent(clientId) + '/eq/' + encodeURIComponent(eq.id) + '/' + encodeURIComponent(ex.id) + (params.date ? '?date=' + params.date : ''),
     })));
   const partner = choices.find(item => item.id === pair);

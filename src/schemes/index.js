@@ -39,6 +39,8 @@
 //   (список регулювань під малюнком додається й до нього). Є art — draw не викликається.
 
 import { h, mount, sheet, toast } from '../ui/dom.js';
+import { exerciseWeightMode } from '../core/model.js';
+import { repsOnly } from '../core/catalog.js';
 import { schemeFor } from './registry.js';
 import { handleIcon } from './handles.js';
 import { BARBELL_ICON } from './barbell.js';
@@ -57,9 +59,12 @@ export const NO_ADJ_TEXT = 'Регулювань немає — лише ваг�
 /** Підпис під схемою кардіо без регулювань: ваги на кардіо немає (там час, дистанція). */
 export const NO_ADJ_CARDIO_TEXT = 'Регулювань немає';
 
-/** Підпис під схемою тренажера без регулювань: кардіо — без «лише вага». */
-export function noAdjustmentsText(equipment) {
-  return equipment && equipment.weightMode === 'cardio' ? NO_ADJ_CARDIO_TEXT : NO_ADJ_TEXT;
+/** Підпис під схемою вправи без регулювань. */
+export function noAdjustmentsText(equipment, exerciseId) {
+  const mode = exerciseWeightMode(equipment, exerciseId);
+  if (repsOnly(exerciseId)) return 'Запишіть кількість повторень';
+  if (mode === 'bodyweight') return 'Вкажіть повторення й за бажанням додаткову вагу';
+  return mode === 'cardio' ? NO_ADJ_CARDIO_TEXT : NO_ADJ_TEXT;
 }
 
 const MISSING_TEXT = 'Схему ще не намальовано — регулювання знімемо в залі';
@@ -401,7 +406,7 @@ export function renderScheme(container, equipment, exerciseId, values, opts = {}
     }
     mount(container, h('div', { class: `scheme${isArt(sc) ? ' scheme-art' : ''}`, dataset: { scheme: sc.id } },
       canvas || h('p', { class: 'scheme-missing' }, MISSING_TEXT),
-      adjs.length ? list() : h('p', { class: 'muted scheme-tip scheme-no-adj' }, noAdjustmentsText(equipment))));
+      adjs.length ? list() : h('p', { class: 'muted scheme-tip scheme-no-adj' }, noAdjustmentsText(equipment, exId))));
   }
 
   paint();
