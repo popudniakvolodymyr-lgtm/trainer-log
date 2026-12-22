@@ -19,6 +19,7 @@ test('нові вправи в меню, програмі й на карті м�
   const menu = menuEquipment(catalog).map(item => item.equipment);
   const options = programOptions(catalog);
   for (const [slug, group, muscles] of [
+    ['dips', 'arms', ['chest', 'triceps']], ['trx-curl', 'arms', ['biceps']],
     ['db-front-fly', 'dumbbells', ['chest', 'shoulders']],
     ['smith-squat', 'legs', ['glutes', 'quads']], ['smith-squat-angled', 'legs', ['glutes', 'quads']],
     ['smith-bench', 'chest', ['chest']], ['smith-incline', 'chest', ['chest']],
@@ -40,6 +41,8 @@ test('нові вправи в меню, програмі й на карті м�
 
 test('пошук за звичними назвами і різними відмінками знаходить потрібний варіант', () => {
   for (const [query, slug] of [
+    ['Бруси', 'dips'], ['бруса', 'dips'], ['віджимання на брусах', 'dips'],
+    ['петлі', 'trx-curl'], ['TRX біцепс', 'trx-curl'], ['згинання на петлях трх', 'trx-curl'],
     ['гантелями нижнім хватом', 'db-front-fly'], ['підйом двома руками', 'db-front-fly'],
     ['присід в сміті рівному', 'smith-squat'], ['присід Сміт під нахилом', 'smith-squat-angled'],
     ['Сміт горизонтальн', 'smith-bench'], ['сміт жим наклонна лавка', 'smith-incline'],
@@ -94,7 +97,7 @@ test('Сміт і диск — одна вага з кроком 2,5 кг, хв�
 });
 
 test('власна вага — рекорди повторень окремо від підтягувань, у графіку й обсязі враховується +кг', () => {
-  for (const slug of ['crunch-mat', 'crunch-decline', 'hyperextension']) {
+  for (const slug of ['crunch-mat', 'crunch-decline', 'hyperextension', 'dips', 'trx-curl']) {
     const eq = machine(slug);
     const exerciseId = eq.exercises[0].id;
     const mode = exerciseWeightMode(eq, exerciseId);
@@ -103,7 +106,7 @@ test('власна вага — рекорди повторень окремо �
     const row = session('2026-12-20', [validateSet(mode, { reps: 15 }).set]);
     const rows = [session('2026-12-19', [{ reps: 10, extra: null }]), row];
     assert.equal(formatSetLine(eq, exerciseId, row.sets[0]), '15 повт.');
-    const weighted = slug !== 'crunch-mat';
+    const weighted = !['crunch-mat', 'trx-curl'].includes(slug);
     assert.equal(repsOnly(exerciseId), !weighted);
     if (weighted) {
       const { set } = validateSet(mode, { reps: 8, extra: '7,5' });

@@ -1,7 +1,7 @@
 // Service worker: кешує всі файли програми, щоб вона працювала без інтернету.
 // Нові файли додавай до PRECACHE. Піднімай CACHE_VERSION разом із ?v= у push-worker.js.
 
-const CACHE_VERSION = 59;
+const CACHE_VERSION = 60;
 const CACHE_NAME = `trainer-log-v${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -67,6 +67,7 @@ const PRECACHE = [
   'images/schemes/db-row.webp',
   'images/schemes/db-seated-press.webp',
   'images/schemes/db-squat.webp',
+  'images/schemes/dips.webp',
   'images/schemes/hack-squat.webp',
   'images/schemes/hip-abduction.webp',
   'images/schemes/hip-adduction.webp',
@@ -89,6 +90,7 @@ const PRECACHE = [
   'images/schemes/smith-squat.webp',
   'images/schemes/smith-squat-angled.webp',
   'images/schemes/triceps-press.webp',
+  'images/schemes/trx-curl.webp',
   'src/app.js',
   'src/share.js',
   'src/store.js',

@@ -685,7 +685,9 @@ test('v7 → v8: №2 «Жим у тренажері» стає single (крок
 
 const NEW10 = ['eq-smith-squat', 'eq-smith-squat-angled', 'eq-smith-bench', 'eq-smith-incline',
   'eq-crunch-mat', 'eq-crunch-decline', 'eq-plate-front', 'eq-hyperextension'];
-const V10 = () => seedEquipment().filter(e => e.id !== 'eq-db-front-fly').map(e => ({ ...e, catalogVersion: 10 }));
+const NEW12 = ['eq-dips', 'eq-trx-curl'];
+const V11 = () => seedEquipment().filter(e => !NEW12.includes(e.id)).map(e => ({ ...e, catalogVersion: 11 }));
+const V10 = () => V11().filter(e => e.id !== 'eq-db-front-fly').map(e => ({ ...e, catalogVersion: 10 }));
 const V9 = () => V10().filter(e => !NEW10.includes(e.id)).map(e => ({ ...e, catalogVersion: 9 }));
 const V8 = () => V9()
   .filter((e) => e.id !== 'eq-bb-upright-row')
@@ -734,11 +736,11 @@ test('з v8: записи клієнтів на вправах зі штанго
   assert.ok(!merged.get('eq-bb-row').retired && !merged.get('eq-bb-row').deleted);
 });
 
-test('з v9: додаються вісім вправ v10 та підйом зі зведенням, похилий жим штанги не дублюється', () => {
+test('з v9: додаються всі нові вправи, похилий жим штанги не дублюється', () => {
   const v9 = V9();
   const existing = new Set(v9.map(e => e.id));
   const { changed, byId } = apply(v9);
-  assert.deepEqual(changed.filter(e => !existing.has(e.id)).map(e => e.id).sort(), [...NEW10, 'eq-db-front-fly'].sort());
+  assert.deepEqual(changed.filter(e => !existing.has(e.id)).map(e => e.id).sort(), [...NEW10, 'eq-db-front-fly', ...NEW12].sort());
   assert.deepEqual(byId, SEED);
   assert.equal(Object.values(byId).filter(e => e.schemeId === 'bb-incline').length, 1);
   assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), []);
@@ -767,10 +769,10 @@ test('з v9: зберігаються назви, приховані вправ�
   assert.deepEqual(upgradeEquipment(Object.values(byId), data), []);
 });
 
-test('v10 → v11: підйом зі зведенням додається рівно раз, решта каталогу не змінюється', () => {
+test('з v10: підйом зі зведенням додається рівно раз, попередні вправи не змінюються', () => {
   const v10 = V10();
   const { byId } = apply(v10);
-  assert.equal(Object.keys(byId).length, v10.length + 1);
+  assert.equal(Object.keys(byId).length, v10.length + 1 + NEW12.length);
   for (const eq of v10) assert.deepEqual(byId[eq.id], { ...eq, catalogVersion: CATALOG_VERSION }, eq.id);
   const added = byId['eq-db-front-fly'];
   assert.deepEqual(added.exercises, [{ id: 'eq-db-front-fly-a', name: 'Підйом гантелей зі зведенням' }]);
@@ -780,7 +782,7 @@ test('v10 → v11: підйом зі зведенням додається рі�
   assert.deepEqual(upgradeEquipment(Object.values(byId), NONE), []);
 });
 
-test('v10 → v11: старий підйом з історією та правками тренера лишається окремо', () => {
+test('з v10: старий підйом з історією та правками тренера лишається окремо', () => {
   const old = V10();
   const front = old.find(e => e.id === 'eq-db-front');
   Object.assign(front, { name: 'Махи по черзі', hidden: true, updatedAt: 123 });
@@ -792,4 +794,27 @@ test('v10 → v11: старий підйом з історією та правк
   assert.equal(byId[session.equipmentId].exercises[0].id, session.exerciseId);
   assert.ok(!byId['eq-db-front-fly'].hidden);
   assert.deepEqual(byId['eq-db-front-fly'], SEED['eq-db-front-fly']);
+});
+
+test('з v11: бруси і петлі додаються один раз, гравітрон з противагою зберігає свою історію', () => {
+  const old = V11();
+  const assisted = old.find(e => e.id === 'eq-17');
+  Object.assign(assisted, { name: 'Гравітрон з опорою', hidden: true, updatedAt: 42 });
+  const fly = old.find(e => e.id === 'eq-db-front-fly');
+  fly.exercises[0].name = 'Долонями вгору';
+  const data = { sessions: [{ clientId: 'c1', equipmentId: assisted.id, exerciseId: 'eq-17-a',
+    date: '2026-12-21', sets: [{ weight: 20, reps: 6 }] }], settings: [] };
+  const before = structuredClone({ old, data });
+  const { changed, byId } = apply(old, data);
+  assert.deepEqual({ old, data }, before);
+  const existing = new Set(old.map(e => e.id));
+  assert.deepEqual(changed.filter(e => !existing.has(e.id)).map(e => e.id).sort(), NEW12);
+  for (const eq of old) assert.deepEqual(byId[eq.id], { ...eq, catalogVersion: CATALOG_VERSION }, eq.id);
+  for (const id of NEW12) {
+    assert.deepEqual(byId[id], SEED[id]);
+    assert.equal(byId[id].weightMode, 'bodyweight');
+    assert.ok(!byId[id].hidden && !byId[id].rare);
+  }
+  assert.equal(byId['eq-17'].weightMode, 'single');
+  assert.deepEqual(upgradeEquipment(Object.values(byId), data), []);
 });

@@ -103,7 +103,7 @@ export function openSetForm({
     return g;
   };
   let initial = prepare(given);
-  // На килимку потрібні лише повторення. Не ховаємо вже записану вагу при редагуванні.
+  // Навіть у вправах лише на повторення не ховаємо вже записану вагу при редагуванні.
   const fields = (SET_FIELDS[mode] || [])
     .filter(f => f.key !== 'extra' || !repsOnly || (!isNew && given?.extra != null))
     .map(f => step && STEPPED.has(f.key) ? { ...f, step, snap: true } : f);

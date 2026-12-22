@@ -61,6 +61,9 @@ export const NO_ADJ_CARDIO_TEXT = 'Регулювань немає';
 
 /** Підпис під схемою вправи без регулювань. */
 export function noAdjustmentsText(equipment, exerciseId) {
+  if (exerciseId === 'eq-trx-curl-a') {
+    return 'Тіло відхилене назад, лікті попереду. Руків’я наближаються до чола. Запишіть кількість повторень.';
+  }
   if (exerciseId === 'eq-db-front-fly-a') {
     return 'Стоячи, долонями догори. Обидві гантелі піднімаються одночасно й зближуються вгорі.';
   }

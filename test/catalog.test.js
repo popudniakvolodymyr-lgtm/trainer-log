@@ -63,8 +63,8 @@ test('HANDLE_ADJUSTMENT — регулювання «Ручка» з шість�
     ['v-bar', 'rope', 'd-handle', 'short-bar', 'long-bar', 'mag-narrow']);
 });
 
-test('CATALOG_VERSION — 11, кожен запис позначено версією', () => {
-  assert.equal(CATALOG_VERSION, 11);
+test('CATALOG_VERSION — 12, кожен запис позначено версією', () => {
+  assert.equal(CATALOG_VERSION, 12);
   for (const eq of seedEquipment()) assert.equal(eq.catalogVersion, CATALOG_VERSION, eq.id);
 });
 

@@ -392,7 +392,8 @@ test('підпис без регулювань відповідає полям �
   assert.ok(!noAdjustmentsText(cardio).includes('лише вага'));
   assert.equal(noAdjustmentsText({ ...byId['eq-01'], adjustments: [] }), 'Регулювань немає — лише вага');
   assert.match(noAdjustmentsText(byId['eq-crunch-mat'], 'eq-crunch-mat-a'), /кількість повторень/);
-  for (const id of ['eq-crunch-decline', 'eq-hyperextension']) {
+  assert.match(noAdjustmentsText(byId['eq-trx-curl'], 'eq-trx-curl-a'), /до чола.*кількість повторень/);
+  for (const id of ['eq-crunch-decline', 'eq-hyperextension', 'eq-dips']) {
     assert.match(noAdjustmentsText(byId[id], id + '-a'), /за бажанням додаткову вагу/);
   }
 });

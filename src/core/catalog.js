@@ -36,7 +36,8 @@ export const HANDLE_ADJUSTMENT = Object.freeze({
 // 9 — у «Штангу» додано «Тяга штанги до підборіддя» (eq-bb-upright-row); решта — без змін.
 // 10 — чотири вправи у Сміті, два варіанти преса, підйом диска й гіперекстензія.
 // 11 — підйом обох гантелей зі зведенням має власну історію.
-export const CATALOG_VERSION = 11;
+// 12 — віджимання на брусах без противаги та згинання рук у петлях TRX.
+export const CATALOG_VERSION = 12;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -290,6 +291,12 @@ export function seedEquipment() {
   list.push(crossover());
   list.push(extra('eq-calf-seated', 'Підйом на носки сидячи (ікри)', 'legs', 'single', ['Підйом на носки сидячи'], 'seated-calf', CATALOG_VERSION, [], 2.5));
   list.push(...strengthV10(CATALOG_VERSION, barbellGrips));
+  for (const [slug, name] of [
+    ['dips', 'Віджимання на брусах'],
+    ['trx-curl', 'Згинання рук на біцепс у петлях TRX'],
+  ]) {
+    list.push(extra(`eq-${slug}`, name, 'arms', 'bodyweight', [name], slug, CATALOG_VERSION));
+  }
   for (const [slug, name] of DUMBBELLS) {
     list.push(extra(`eq-db-${slug}`, name, 'dumbbells', 'perHand', [name], `db-${slug}`, CATALOG_VERSION));
   }
@@ -309,6 +316,8 @@ export function seedEquipment() {
 // Розмовні назви для пошуку. Нічого з цього не додаємо до файлу обміну.
 const INCLINE = 'похила нахил під нахилом наклонна наклонній лава лавка лавці лавкі';
 const ALIASES = {
+  'eq-dips': 'бруси бруса брусья відтискання паралельні трицепс груди власна вага dips',
+  'eq-trx-curl': 'петлі ремені ременях трх трікс trx-петлі biceps curl',
   'eq-db-front-fly': 'махи з гантелями перед собою стоячи двома руками одночасно долонями догори знизу вгору нижнім хватом',
   'eq-smith-squat': 'присід в сміті рівний рівному прямий smith',
   'eq-smith-squat-angled': 'присід в сміті під нахилом похилий нахилений наклонний smith',
@@ -323,7 +332,7 @@ const ALIASES = {
 };
 
 /** Вправа з власною вагою, в якій записують лише повторення. */
-export const repsOnly = exerciseId => exerciseId === 'eq-crunch-mat-a';
+export const repsOnly = exerciseId => exerciseId === 'eq-crunch-mat-a' || exerciseId === 'eq-trx-curl-a';
 
 const BENCH_TABS = ['Рівна лава', 'Похила лава'];
 const VARIANTS = [
@@ -483,10 +492,12 @@ export function upgradeEquipment(equipment, { sessions = [], settings = [] } = {
   const seedsV8 = byIdMap(seedV8());
   const seedsV9 = byIdMap(seedV9());
   const seedsV10 = byIdMap(seedV10());
+  const seedsV11 = byIdMap(seedV11());
   // База «що тренер не змінював» — каталог тієї версії, з якої запис прийшов.
   const baseOf = (e) => {
     const v = e.catalogVersion || 0;
-    if (v >= 10) return seedsV10;
+    if (v >= 11) return seedsV11;
+    if (v === 10) return seedsV10;
     if (v === 9) return seedsV9;
     if (v === 8) return seedsV8;
     if (v === 7) return seedsV7;
@@ -608,6 +619,15 @@ function seedV9() {
 function seedV10() {
   const list = seedV9().map(e => ({ ...e, catalogVersion: 10 }));
   list.splice(list.findIndex(e => e.id === 'eq-calf-seated') + 1, 0, ...strengthV10(10, V5_BARBELL_GRIPS));
+  return list;
+}
+
+// Версія 11 — одночасний підйом додано одразу після почергового.
+function seedV11() {
+  const list = seedV10().map(e => ({ ...e, catalogVersion: 11 }));
+  const name = 'Підйом гантелей зі зведенням';
+  list.splice(list.findIndex(e => e.id === 'eq-db-front') + 1, 0,
+    extra('eq-db-front-fly', name, 'dumbbells', 'perHand', [name], 'db-front-fly', 11));
   return list;
 }
 

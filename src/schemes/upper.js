@@ -1778,5 +1778,7 @@ export const SCHEMES = [
   studioExercise('crunch-decline', 'Скручування на похилій лаві'),
   studioExercise('plate-front', 'Підйом диска перед собою на прямих руках'),
   studioExercise('hyperextension', 'Гіперекстензія на похилій лаві'),
+  studioExercise('dips', 'Віджимання на паралельних брусах із власною вагою'),
+  studioExercise('trx-curl', 'Згинання рук на біцепс у петлях TRX, руків’я біля чола'),
   ...DUMBBELLS,
 ];
